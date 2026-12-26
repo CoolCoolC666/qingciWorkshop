@@ -4957,62 +4957,470 @@
     ctx.restore();
   }
 
-  /* ---------- 保存图片 ---------- */
-  function saveImage() {
-    if (!ctx) return;
-    try {
-      var oc = document.createElement('canvas');
-      oc.width = 1080; oc.height = 1320;
-      var g = oc.getContext('2d');
-      var bg = g.createLinearGradient(0, 0, 0, 1320);
-      bg.addColorStop(0, '#22302a');
-      bg.addColorStop(0.55, '#16211e');
-      bg.addColorStop(1, '#0f1715');
-      g.fillStyle = bg;
-      g.fillRect(0, 0, 1080, 1320);
+/* ---------- 成器卡导出（v1.4.2 / 3D v1.0.1） ---------- */
+  var QCC_W = 1080, QCC_H = 1440;
+  var QCC_SERIF = '"Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC","Songti SC","STSong","SimSun",serif';
+  var QCC_SANS = '"Noto Sans SC","Noto Sans CJK SC","PingFang SC","Microsoft YaHei",sans-serif';
 
-      // 小幅光晕
-      var halo = g.createRadialGradient(540, 560, 30, 540, 560, 520);
-      halo.addColorStop(0, 'rgba(122,164,148,0.16)');
-      halo.addColorStop(1, 'rgba(122,164,148,0)');
-      g.fillStyle = halo;
-      g.fillRect(0, 0, 1080, 1320);
+  function qccFont(size, weight, sans) {
+    return weight + ' ' + size + 'px ' + (sans ? QCC_SANS : QCC_SERIF);
+  }
+  function qccRoundRect(g, x, y, w, h, r) {
+    g.beginPath();
+    g.moveTo(x + r, y);
+    g.lineTo(x + w - r, y);
+    g.quadraticCurveTo(x + w, y, x + w, y + r);
+    g.lineTo(x + w, y + h - r);
+    g.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    g.lineTo(x + r, y + h);
+    g.quadraticCurveTo(x, y + h, x, y + h - r);
+    g.lineTo(x, y + r);
+    g.quadraticCurveTo(x, y, x + r, y);
+    g.closePath();
+  }
+  function qccMeasure(g, text, spacing) {
+    var w = 0, n = text.length;
+    for (var i = 0; i < n; i++) w += g.measureText(text.charAt(i)).width;
+    return w + spacing * Math.max(0, n - 1);
+  }
+  function qccText(g, text, x, y, size, weight, color, opts) {
+    opts = opts || {};
+    var spacing = opts.spacing || 0;
+    var align = opts.align || 'left';
+    g.font = qccFont(size, weight, !!opts.sans);
+    g.fillStyle = color;
+    g.textAlign = 'left';
+    g.textBaseline = 'alphabetic';
+    if (!spacing) {
+      g.textAlign = align;
+      g.fillText(text, x, y);
+      return;
+    }
+    var total = qccMeasure(g, text, spacing);
+    var sx = align === 'center' ? x - total / 2 : (align === 'right' ? x - total : x);
+    for (var i = 0; i < text.length; i++) {
+      var ch = text.charAt(i);
+      if (ch !== ' ') g.fillText(ch, sx, y);
+      sx += g.measureText(ch).width + spacing;
+    }
+  }
+  function qccFit(g, text, maxW, size, minSize, weight, color, opts) {
+    opts = opts || {};
+    opts.spacing = opts.spacing || 0;
+    var s = size;
+    while (s > minSize) {
+      g.font = qccFont(s, weight, !!opts.sans);
+      if (qccMeasure(g, text, opts.spacing) <= maxW) break;
+      s -= 1;
+    }
+    g.font = qccFont(s, weight, !!opts.sans);
+    var t = text;
+    if (qccMeasure(g, t, opts.spacing) > maxW) {
+      while (t.length > 1 && qccMeasure(g, t + '…', opts.spacing) > maxW) t = t.slice(0, -1);
+      t += '…';
+    }
+    qccText(g, t, opts.x, opts.y, s, weight, color, { spacing: opts.spacing, align: opts.align || 'left', sans: !!opts.sans });
+  }
+  function qccCN(n) {
+    var d = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+    if (n < 10) return d[n];
+    if (n === 10) return '十';
+    if (n < 20) return '十' + d[n - 10];
+    if (n < 100) return d[Math.floor(n / 10)] + '十' + (n % 10 ? d[n % 10] : '');
+    return String(n);
+  }
+  function qccYearCN(y) {
+    var s = String(y), d = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'], out = '';
+    for (var i = 0; i < s.length; i++) out += d[parseInt(s.charAt(i), 10)];
+    return out;
+  }
+  function qccVertical(g, text, x, centerY, size, gap, color, lineColor) {
+    var chars = [], i;
+    for (i = 0; i < text.length; i++) if (text.charAt(i) !== ' ') chars.push(text.charAt(i));
+    var total = chars.length * size + Math.max(0, chars.length - 1) * gap;
+    var top = centerY - total / 2;
+    if (lineColor) {
+      g.strokeStyle = lineColor;
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(x, top - 80); g.lineTo(x, top - 26);
+      g.moveTo(x, top + total + 26); g.lineTo(x, top + total + 80);
+      g.stroke();
+    }
+    g.font = qccFont(size, 500, false);
+    g.fillStyle = color;
+    g.textAlign = 'center';
+    g.textBaseline = 'top';
+    var cy = top;
+    for (i = 0; i < chars.length; i++) {
+      g.fillText(chars[i], x, cy);
+      cy += size + gap;
+    }
+  }
 
-      var scale = 1.8;
-      var vaseCenterY = floorY - state.height * S * 0.5;
-      var dx = 540 - cx * scale;
-      var dy = 606 - vaseCenterY * scale;
-      g.drawImage(canvas, 0, 0, canvas.width, canvas.height, dx, dy, W * scale, H * scale);
+  function qccDrawPaper(g) {
+    g.fillStyle = '#EFE6D2';
+    g.fillRect(0, 0, QCC_W, QCC_H);
+    // 暖纸中心提亮与四角压暗
+    var vg = g.createRadialGradient(540, 650, 320, 540, 720, 980);
+    vg.addColorStop(0, 'rgba(255,251,238,0.07)');
+    vg.addColorStop(0.62, 'rgba(120,94,58,0)');
+    vg.addColorStop(1, 'rgba(74,51,26,0.12)');
+    g.fillStyle = vg;
+    g.fillRect(0, 0, QCC_W, QCC_H);
+    // 极淡 36px 网格
+    g.strokeStyle = 'rgba(107,86,55,0.035)';
+    g.lineWidth = 1;
+    g.beginPath();
+    for (var gx = 36; gx < QCC_W; gx += 36) { g.moveTo(gx + 0.5, 0); g.lineTo(gx + 0.5, QCC_H); }
+    for (var gy = 36; gy < QCC_H; gy += 36) { g.moveTo(0, gy + 0.5); g.lineTo(QCC_W, gy + 0.5); }
+    g.stroke();
+    // 纸纤维（固定种子，每次导出一致）
+    var rnd = mulberry32(20261227);
+    for (var i = 0; i < 220; i++) {
+      var fx = rnd() * QCC_W, fy = rnd() * QCC_H, fl = 6 + rnd() * 34;
+      var ang = (rnd() < 0.55 ? 0 : Math.PI / 2) + (rnd() - 0.5) * 0.8;
+      g.strokeStyle = rnd() < 0.5
+        ? 'rgba(116,92,58,' + (0.025 + rnd() * 0.035).toFixed(3) + ')'
+        : 'rgba(255,250,235,' + (0.04 + rnd() * 0.05).toFixed(3) + ')';
+      g.lineWidth = 1;
+      g.beginPath();
+      g.moveTo(fx, fy);
+      g.lineTo(fx + Math.cos(ang) * fl, fy + Math.sin(ang) * fl);
+      g.stroke();
+    }
+  }
 
-      g.textAlign = 'center';
-      var Oe = getOutcome();
-      g.fillStyle = '#e9efe9';
-      g.font = '700 56px "Noto Serif SC","Songti SC","STSong",serif';
-      g.fillText('青瓷 · ' + Oe.colorName + '釉', 540, 104);
+  function qccModel() {
+    var O = getOutcome();
+    var G = GLAZES[state.glazeType] || GLAZES.fenqing;
+    var glazeName = (O.colorName === '生烧微青' || O.colorName === '过火流釉') ? O.colorName : O.colorName + '釉';
+    var shapeRaw = shapeName();
+    var shapeLabel = shapeRaw.replace(/式小瓶$/, '小瓶').replace(/式$/, '');
+    var titleDeco = craftOn('loukong') ? '镂空'
+      : ((craftOn('dusu') && state.dusuTemplate === 'ear') ? '兽面耳'
+        : (craftOn('loutai') ? '露胎' : ''));
+    var mainTitle = glazeName + titleDeco + shapeLabel;
+    var sigils = craftSigilList();
+    var shown = sigils.slice(0, 4);
+    if (sigils.length > 4) shown.push('另' + (sigils.length - 4) + '印');
+    var sigilPart = sigils.length ? '【' + shown.join('·') + '】' : '';
+    var style = O.style || '弟窑';
+    var overline = '龙泉窑 · ' + style + (O.crackleType && O.crackleType !== '无开片' ? ' · ' + O.crackleType : '') + sigilPart;
 
-      g.fillStyle = '#a7b6ad';
-      g.font = '400 27px "Noto Serif SC","Songti SC","STSong",serif';
-      g.fillText(shapeName() + ' · ' + carveSummary() + ' · 高 ' + (state.height * CM_PER_UNIT).toFixed(1) + ' cm', 540, 1146);
+    // 副题：先点出可数的点彩/镂空，再补其它装饰，过长只留前三项
+    var pieces = [];
+    if (state.dots && state.dots.length) pieces.push('点彩' + qccCN(state.dots.length) + '枚');
+    if (craftOn('loukong')) pieces.push('镂空七孔');
+    if (craftOn('dusu') && state.dusuTemplate === 'ear') pieces.push('兽面耳');
+    if (craftOn('dusu') && state.dusuTemplate !== 'ear') pieces.push('泥条弦带');
+    if (craftOn('loutai')) pieces.push('露胎');
+    if (craftOn('duoci')) pieces.push('三浸三烧');
+    else if (craftOn('sushao')) pieces.push('素烧');
+    if (state.carveFlags.lotus) pieces.push('莲瓣纹');
+    if (state.carveFlags.line) pieces.push('弦纹');
+    if (state.carveFlags.free) pieces.push('刻划');
+    if (state.carveFlags.print) pieces.push('印花');
+    if (state.carveFlags.applique) pieces.push('贴花');
+    if (!pieces.length) pieces.push('素面');
+    if (pieces.length > 3) pieces = pieces.slice(0, 3).concat(['等']);
+    var shapeStyle = /式/.test(shapeRaw) ? shapeRaw.replace(/式小瓶$/, '小瓶式') : shapeRaw.replace(/瓶$/, '') + '式';
+    pieces.push(shapeStyle);
+    var subtitle = pieces.join(' · ');
 
-      g.fillStyle = '#93a69c';
-      g.font = '400 23px "Noto Serif SC","Songti SC","STSong",serif';
-      g.fillText(Oe.temp + '°C · ' + Oe.atmosphere + ' · 保温 ' + Oe.soak.toFixed(1) + ' h · 釉层 ' + state.glazeThickness.toFixed(1) + ' mm', 540, 1188);
+    var decoNames = carveSummary().split('、');
+    var decoBrief = decoNames.length > 3 ? decoNames.slice(0, 3).join(' · ') + ' 等' : decoNames.join(' · ');
+    var th = (O.thickness != null ? O.thickness : state.glazeThickness);
+    var tier = th > 1.05 ? '厚釉' : (th > 0.55 ? '中釉' : '薄釉');
+    var fe = Number(O.fe != null ? O.fe : G.fe).toFixed(2);
+    var heightCm = (state.height * CM_PER_UNIT).toFixed(1);
+    var bellyCm = (maxRad() * 2 * CM_PER_UNIT).toFixed(1);
+    var year = qccYearCN(new Date().getFullYear());
+    return {
+      O: O,
+      glazeName: glazeName,
+      mainTitle: mainTitle,
+      overline: overline,
+      subtitle: subtitle,
+      decoBrief: decoBrief,
+      heightCm: heightCm,
+      bellyCm: bellyCm,
+      temp: O.temp,
+      atmosphere: O.atmosphere,
+      soak: O.soak.toFixed(1),
+      cooling: O.coolingText || '',
+      thick: Number(th).toFixed(1),
+      fe: fe,
+      tier: tier,
+      crackle: O.crackleType || '无开片',
+      is3d: !!(window.__QINGCI_3D__ || window.__QC3D_ACTIVE__),
+      grade: O.grade || '',
+      score: O.score,
+      year: year
+    };
+  }
 
-      g.fillStyle = '#8a9c93';
-      g.font = '400 21px "Noto Serif SC","Songti SC","STSong",serif';
-      g.fillText('一抔土，一泓青 · 青瓷制作工坊', 540, 1236);
+  function qccDrawVaseFrom2D(g, dx, dy, dw, dh, sc) {
+    // 用瓶身轮廓裁出 2D 主画布中的瓶身，避免把深色背景与陶轮带进宣纸卡
+    var rTop = state.rad[NR], r0 = state.rad[0], hPx = state.height * S;
+    var topCy = floorY - hPx;
+    var rxTop = rTop * S, ryTop = rxTop * K;
+    var rx0 = r0 * S, ry0 = rx0 * K;
+    g.save();
+    g.translate(dx, dy);
+    g.scale(sc, sc);
+    g.beginPath();
+    g.moveTo(cx - rxTop, topCy);
+    var j;
+    for (j = NR - 1; j >= 0; j--) {
+      g.lineTo(cx - state.rad[j] * S, floorY - (j / NR) * hPx);
+    }
+    g.ellipse(cx, floorY, rx0, ry0, 0, Math.PI, 0, true);
+    for (j = 1; j <= NR; j++) {
+      g.lineTo(cx + state.rad[j] * S, floorY - (j / NR) * hPx);
+    }
+    g.ellipse(cx, topCy, rxTop, ryTop, 0, 0, Math.PI, true);
+    g.closePath();
+    g.clip();
+    g.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, W, H);
+    g.restore();
+  }
 
+  function qccDrawVase(g, dx, dy, dw, dh, sc) {
+    if (window.__QC3D_ACTIVE__ && typeof draw3DVaseOverlay === 'function') {
+      // 3D 的 #glCanvas3d 是透明底，只含瓶身；按同一投影叠加
+      draw3DVaseOverlay(g, dx, dy, dw, dh);
+      return;
+    }
+    qccDrawVaseFrom2D(g, dx, dy, dw, dh, sc);
+  }
+
+  function qccRenderCard() {
+    var oc = document.createElement('canvas');
+    oc.width = QCC_W; oc.height = QCC_H;
+    var g = oc.getContext('2d');
+    if (!g) return null;
+    var M = qccModel();
+    var O = M.O;
+
+    // 1) 宣纸底与双线纸框
+    qccDrawPaper(g);
+    g.strokeStyle = 'rgba(55,73,60,0.45)'; g.lineWidth = 1;
+    g.strokeRect(30.5, 30.5, QCC_W - 61, QCC_H - 61);
+    g.strokeStyle = 'rgba(55,73,60,0.18)';
+    g.strokeRect(38.5, 38.5, QCC_W - 77, QCC_H - 77);
+
+    // 2) 顶部品牌与档案签
+    g.fillStyle = '#A8322A';
+    g.fillRect(76, 63, 10, 54);
+    qccText(g, '青瓷制作工坊', 101, 95, 30, 700, '#1E2D25', { spacing: 4.5 });
+    qccText(g, M.is3d ? 'QINGCI WORKSHOP · 3D' : 'QINGCI WORKSHOP', 102, 122, 10.5, 500, '#647266', { spacing: 3.6, sans: true });
+    // 右上档案签
+    g.fillStyle = 'rgba(248,242,226,0.35)';
+    g.fillRect(852, 64, 154, 46);
+    g.strokeStyle = 'rgba(54,76,61,0.52)'; g.lineWidth = 1;
+    g.strokeRect(852.5, 64.5, 153, 45);
+    qccText(g, '成器卡', 929, 86, 16, 600, '#263A2F', { spacing: 4.2, align: 'center' });
+    qccText(g, 'ARCHIVE CARD', 929, 101, 8.5, 500, '#6C7B6E', { spacing: 1.9, align: 'center', sans: true });
+    // 顶部分隔细线 + 朱红短线
+    var tr = g.createLinearGradient(76, 0, 1006, 0);
+    tr.addColorStop(0, 'rgba(45,64,51,0.55)');
+    tr.addColorStop(0.65, 'rgba(45,64,51,0.24)');
+    tr.addColorStop(1, 'rgba(45,64,51,0.05)');
+    g.fillStyle = tr; g.fillRect(76, 156, 930, 1);
+    g.fillStyle = '#A8322A'; g.fillRect(76, 155, 58, 3);
+
+    // 3) 主视觉：淡墨「青」、月轮、左右竖题
+    g.save();
+    g.translate(110, 576);
+    g.rotate(-6 * Math.PI / 180);
+    g.font = '320px "Kaiti SC","STKaiti","KaiTi",' + QCC_SERIF;
+    g.fillStyle = 'rgba(51,78,60,0.065)';
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+    g.fillText('青', 0, 0);
+    g.restore();
+
+    var mcx = 540, mcy = 535, mr = 325;
+    var mg = g.createRadialGradient(455, 445, 20, mcx, mcy, mr);
+    mg.addColorStop(0, '#E7EEE0');
+    mg.addColorStop(0.26, '#DDE8D6');
+    mg.addColorStop(0.52, '#CFDFCF');
+    mg.addColorStop(0.78, '#BFD3C2');
+    mg.addColorStop(1, '#B5CBBB');
+    g.beginPath(); g.arc(mcx, mcy, mr, 0, Math.PI * 2);
+    g.fillStyle = mg; g.fill();
+    g.strokeStyle = 'rgba(48,79,62,0.22)'; g.lineWidth = 1;
+    g.beginPath(); g.arc(mcx, mcy, mr + 19, 0, Math.PI * 2); g.stroke();
+    g.strokeStyle = 'rgba(255,250,238,0.42)';
+    g.beginPath(); g.arc(mcx, mcy, mr - 16, 0, Math.PI * 2); g.stroke();
+    // 月轮内缘柔光
+    var mg2 = g.createRadialGradient(mcx, mcy, mr * 0.74, mcx, mcy, mr);
+    mg2.addColorStop(0, 'rgba(255,252,240,0)');
+    mg2.addColorStop(1, 'rgba(255,252,240,0.16)');
+    g.beginPath(); g.arc(mcx, mcy, mr, 0, Math.PI * 2);
+    g.fillStyle = mg2; g.fill();
+
+    // 月轮下缘釉色水影
+    g.save();
+    g.translate(540, 810); g.scale(1, 0.282);
+    var wg = g.createRadialGradient(0, 0, 10, 0, 0, 227);
+    wg.addColorStop(0, 'rgba(40,69,52,0.13)');
+    wg.addColorStop(1, 'rgba(40,69,52,0)');
+    g.beginPath(); g.arc(0, 0, 227, 0, Math.PI * 2); g.fillStyle = wg; g.fill();
+    g.restore();
+
+    qccVertical(g, '龙泉窑 · 弟窑', 79, 452, 18, 13, '#5D7062', 'rgba(63,86,70,0.34)');
+    qccVertical(g, M.year + ' · 成器', 1001, 452, 18, 13, '#5D7062', 'rgba(63,86,70,0.34)');
+
+    // 瓶身投影与接触阴影
+    var srcTop = floorY - state.height * S - state.rad[NR] * S * K;
+    var srcBot = floorY + state.rad[0] * S * K;
+    var targetH = 600, targetCy = 523;
+    var sc = targetH / Math.max(40, (srcBot - srcTop));
+    var dx = 540 - cx * sc;
+    var dy = targetCy - ((srcTop + srcBot) / 2) * sc;
+    var dw = W * sc, dh = H * sc;
+    var botY = targetCy + targetH / 2 - 11;
+    g.save();
+    g.translate(540, botY); g.scale(1, 0.125);
+    var shg = g.createRadialGradient(0, 0, 8, 0, 0, 216);
+    shg.addColorStop(0, 'rgba(20,39,29,0.40)');
+    shg.addColorStop(0.42, 'rgba(28,49,37,0.24)');
+    shg.addColorStop(1, 'rgba(36,60,45,0)');
+    g.beginPath(); g.arc(0, 0, 216, 0, Math.PI * 2); g.fillStyle = shg; g.fill();
+    g.restore();
+    g.save();
+    g.translate(540, botY + 5); g.scale(1, 0.058);
+    var shc = g.createRadialGradient(0, 0, 4, 0, 0, 138);
+    shc.addColorStop(0, 'rgba(13,25,18,0.55)');
+    shc.addColorStop(0.55, 'rgba(20,36,27,0.20)');
+    shc.addColorStop(1, 'rgba(20,36,27,0)');
+    g.beginPath(); g.arc(0, 0, 138, 0, Math.PI * 2); g.fillStyle = shc; g.fill();
+    g.restore();
+
+    qccDrawVase(g, dx, dy, dw, dh, sc);
+
+    // 4) 标题、窑评印章
+    qccFit(g, M.overline, 800, 18, 12, 500, '#5D6E62', { x: 540, y: 902, spacing: 5.5, align: 'center' });
+    qccFit(g, M.mainTitle, 700, 66, 42, 700, '#1B2922', { x: 540, y: 982, spacing: 3.6, align: 'center' });
+    qccFit(g, M.subtitle, 760, 24, 16, 500, '#40574A', { x: 540, y: 1039, spacing: 3.1, align: 'center' });
+
+    // 朱红「珍品」印章
+    g.save();
+    g.translate(952, 976); g.rotate(-2 * Math.PI / 180);
+    g.fillStyle = '#A8322A';
+    qccRoundRect(g, -38, -38, 76, 76, 3); g.fill();
+    g.strokeStyle = 'rgba(247,236,221,0.25)'; g.lineWidth = 3;
+    qccRoundRect(g, -34, -34, 68, 68, 1); g.stroke();
+    g.fillStyle = '#F7ECDD';
+    g.font = qccFont(27, 700, false);
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(M.grade.charAt(0) || '', 0, -14);
+    g.fillText(M.grade.charAt(1) || '', 0, 15);
+    g.restore();
+    qccText(g, '窑评 ' + M.score + ' 分', 952, 1040, 11, 400, '#75625A', { spacing: 0.9, align: 'center', sans: true });
+
+    // 细分隔线 + 朱红菱形节点
+    var hl = g.createLinearGradient(116, 0, 964, 0);
+    hl.addColorStop(0, 'rgba(54,73,60,0)');
+    hl.addColorStop(0.18, 'rgba(54,73,60,0.42)');
+    hl.addColorStop(0.82, 'rgba(54,73,60,0.42)');
+    hl.addColorStop(1, 'rgba(54,73,60,0)');
+    g.fillStyle = hl; g.fillRect(116, 1100, 848, 1);
+    g.save(); g.translate(540, 1100); g.rotate(Math.PI / 4);
+    g.fillStyle = '#A8322A'; g.fillRect(-3.5, -3.5, 7, 7);
+    g.restore();
+
+    // 5) 四栏器物数据
+    var cols = [96, 277.5, 492.4, 780.1];
+    var colMax = [150, 183, 256, 206];
+    var sepX = [261.5, 476.4, 764.1];
+    var metrics = [
+      { label: '器形', value: shapeName(), thin: M.decoBrief },
+      { label: '尺寸', value: '高 ' + M.heightCm + ' cm', thin: '腹径 ' + M.bellyCm + ' cm' },
+      { label: '窑火', value: M.temp + '°C · ' + M.atmosphere, thin: '保温 ' + M.soak + ' h · ' + M.cooling },
+      { label: '釉层', value: M.thick + ' mm · Fe ' + M.fe + '%', thin: M.tier + ' · ' + M.crackle }
+    ];
+    for (var si = 0; si < sepX.length; si++) {
+      g.fillStyle = 'rgba(54,73,60,0.26)';
+      g.fillRect(Math.round(sepX[si]) + 0.5, 1130, 1, 90);
+    }
+    for (var mi = 0; mi < metrics.length; mi++) {
+      qccText(g, metrics[mi].label, cols[mi], 1141, 12, 500, '#748275', { spacing: 3.2, sans: true });
+      qccFit(g, metrics[mi].value, colMax[mi], 20.5, 15, 600, '#24372C', { x: cols[mi], y: 1178, spacing: 0.3 });
+      qccFit(g, metrics[mi].thin, colMax[mi], 18, 13, 500, '#4B5F53', { x: cols[mi], y: 1210, spacing: 0.4 });
+    }
+
+    // 6) 落款
+    g.fillStyle = 'rgba(48,68,55,0.34)'; g.fillRect(76, 1268, 930, 1);
+    qccText(g, '一抔土，一泓青', 76, 1318, 29, 600, '#203128', { spacing: 3.2 });
+    qccText(g, M.is3d ? '青瓷制作工坊 · 3D 重制版' : '青瓷制作工坊 · 经典版', 76, 1352, 12, 400, '#65756A', { spacing: 1.9, sans: true });
+    qccText(g, '数字仿烧 · 非文物复刻', 1004, 1328, 11.5, 400, '#6A786D', { spacing: 1.5, align: 'right', sans: true });
+    qccText(g, 'QINGCI ATELIER / ' + new Date().getFullYear(), 1004, 1352, 9, 500, '#859084', { spacing: 2.2, align: 'right', sans: true });
+    return { canvas: oc, outcome: O };
+  }
+
+  function qccDownload(oc, colorName) {
+    var name = '青瓷-' + (colorName || '成器') + '-成器卡.png';
+    if (oc.toBlob) {
       oc.toBlob(function(blob) {
         if (!blob) return;
         var a = document.createElement('a');
         var url = URL.createObjectURL(blob);
         a.href = url;
-        a.download = '青瓷-' + Oe.colorName + '.png';
+        a.download = name;
         document.body.appendChild(a);
         a.click();
         a.remove();
         setTimeout(function() { URL.revokeObjectURL(url); }, 4000);
       }, 'image/png');
+    } else {
+      var a2 = document.createElement('a');
+      a2.href = oc.toDataURL('image/png');
+      a2.download = name;
+      document.body.appendChild(a2);
+      a2.click();
+      a2.remove();
+    }
+  }
+
+  function qccSaveToXHS(oc, colorName) {
+    var mini = window.xhs && window.xhs.miniTool;
+    if (!mini || typeof mini.saveImageToPhotosAlbum !== 'function') return false;
+    var dataUrl;
+    try { dataUrl = oc.toDataURL('image/png'); } catch (err) { return false; }
+    function savePath(fp) {
+      try { return Promise.resolve(mini.saveImageToPhotosAlbum({ filePath: fp })); }
+      catch (err) { return Promise.reject(err); }
+    }
+    var chain;
+    try {
+      chain = (typeof mini.writeTempFile === 'function')
+        ? Promise.resolve(mini.writeTempFile({ data: dataUrl }))
+        : Promise.resolve(dataUrl);
+    } catch (err) {
+      chain = Promise.resolve(dataUrl);
+    }
+    Promise.resolve(chain).then(function(res) {
+      var fp = res && res.filePath ? res.filePath : res;
+      if (!fp || typeof fp !== 'string') fp = dataUrl;
+      return savePath(fp);
+    }).catch(function() {
+      // writeTempFile 失败或临时文件不可用时，直接以 data URL 再存一次
+      return savePath(dataUrl);
+    }).catch(function() {});
+    return true;
+  }
+
+  function saveImage() {
+    if (!ctx) return;
+    try {
+      var packed = qccRenderCard();
+      if (!packed) return;
+      var oc = packed.canvas;
+      var R = packed.outcome || {};
+      if (qccSaveToXHS(oc, R.colorName)) return;
+      qccDownload(oc, R.colorName);
     } catch (err) {
       // 导出失败时保持静默，不影响主流程
     }
