@@ -2,6 +2,8 @@
 
 用 Three.js 在网页里重制的青瓷制作工坊：拉坯、刻花、点彩、贴花、泥条弦带、镂空、素烧、多次施釉、装饰工坊与窑火实验都可以玩。
 
+> **项目完整记录（图文版）**：[从「一起玩泥巴」到 qingciWorkshop：一只青瓷瓶的五天开源重制记](https://pcnggp61tm54.feishu.cn/docx/K69ZdFVe3oP96Gx82i8cn5scnYd)
+
 - 在线体验（3D 重制版，飞书/豆包）：<https://pcnggp61tm54.doubao.link/app/app_17mr8zs9nj2>
 - 离线可玩包（v1.0.0）：[Releases · 3d-v1.0.0](https://github.com/CoolCoolC666/qingciWorkshop/releases/tag/3d-v1.0.0)
 - 数字人文技术小组素材包：[Releases · dh-materials-v1.0.0](https://github.com/CoolCoolC666/qingciWorkshop/releases/tag/dh-materials-v1.0.0)
