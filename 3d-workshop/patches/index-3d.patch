@@ -1,0 +1,107 @@
+--- a/index.html
++++ b/index.html
+@@ -3,7 +3,7 @@
+ <head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+-<title>一抔土，一泓青 · 青瓷制作交互</title>
++<title>青瓷制作工坊 3D 经典五步 · 测试版</title>
+ <meta name="description" content="在浏览器里亲手做一只青瓷瓶：拉坯、刻花、施釉、烧制，全部由 Canvas 实时绘制。">
+ <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='7' fill='%23b0412d'/%3E%3Ctext x='32' y='45' font-family='serif' font-size='38' font-weight='700' text-anchor='middle' fill='%23f4ede2'%3E%E9%9D%92%3C/text%3E%3C/svg%3E">
+ <style>
+@@ -461,6 +461,9 @@
+ .craft-tag.is-on{color:var(--celadon); border-style:solid; border-color:rgba(169,201,187,.5); background:rgba(169,201,187,.09)}
+ .craft-tag.is-on::before{background:var(--celadon); border-color:var(--celadon)}
+ .craft-tag:hover{border-color:var(--celadon); color:var(--celadon)}
++.craft-tag:disabled{opacity:.48; cursor:not-allowed;}
++.craft-tag:disabled:hover{border-color:rgba(169,201,187,.34); color:var(--dim);}
++.craft-tag.is-on:disabled:hover{color:var(--celadon); border-color:rgba(169,201,187,.5)}
+ .craft-tag:focus-visible{outline:2px solid var(--celadon); outline-offset:2px}
+ .craft-tag:active{transform:translateY(1px)}
+ body.is-workshop-open{overflow:hidden}
+@@ -1332,7 +1335,8 @@
+ .workshop-modal .wallet-coin b{font-size:34px; line-height:1.05; color:#f3ddb0; font-family:var(--serif); letter-spacing:.02em; font-variant-numeric:tabular-nums;}
+ .wallet-hint{font-size:10px; color:rgba(196,211,202,.48); letter-spacing:.04em;}
+ .workshop-modal .wallet-progress{min-width:0; flex:none; display:flex; flex-direction:column; justify-content:center; gap:7px;}
+-.wallet-progress-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; font-size:12px; color:rgba(214,225,218,.8);}
++.wallet-progress-head{display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 12px; font-size:12px; color:rgba(214,225,218,.8);}
++.wallet-progress-head span,.wallet-progress-head b{white-space:nowrap;}
+ .wallet-progress-head b{font-size:15px; color:#cfe6da; font-variant-numeric:tabular-nums;}
+ .wallet-pips{display:flex; gap:4px;}
+ .wallet-pips i{flex:1; height:7px; border-radius:3px; background:rgba(196,211,202,.12); box-shadow:inset 0 0 0 1px rgba(5,9,8,.25);}
+@@ -1785,7 +1789,7 @@
+ .record-card.is-selected{border-color:rgba(183,218,200,.86) !important; background:linear-gradient(180deg, rgba(31,56,46,.72), rgba(12,26,21,.66)) !important; box-shadow:inset 0 0 0 1px rgba(183,218,200,.36), 0 0 20px rgba(169,201,187,.12) !important;}
+ .record-card.is-selected .record-check{background:linear-gradient(180deg,#d5ecdf,#a9c9bb); border-color:#e8f6ee; box-shadow:0 0 0 2px rgba(169,201,187,.24);}
+ .record-card.is-selected .atlas-thumb{border-color:rgba(183,218,200,.5);}
+-.records-toast{position:fixed; left:50%; bottom:28px; z-index:130; transform:translateX(-50%); max-width:calc(100vw - 32px); padding:10px 18px; border:1px solid rgba(236,242,236,.22); border-radius:999px; background:rgba(9,19,15,.94); color:#eef5f0; font-size:13px; line-height:1.5; text-align:center; box-shadow:0 14px 34px rgba(0,0,0,.42);}
++.records-toast{position:fixed; left:50%; bottom:28px; z-index:130; transform:translateX(-50%); pointer-events:none; max-width:calc(100vw - 32px); padding:10px 18px; border:1px solid rgba(236,242,236,.22); border-radius:999px; background:rgba(9,19,15,.94); color:#eef5f0; font-size:13px; line-height:1.5; text-align:center; box-shadow:0 14px 34px rgba(0,0,0,.42);}
+ .records-toast[hidden]{display:none !important;}
+ .skip-toast{border-color:rgba(226,192,132,.5); color:#ffe1ae; background:rgba(21,22,12,.95); font-size:14px;}
+ 
+@@ -2145,6 +2149,16 @@
+   .craft-tag-group + .craft-tag-group{padding-left:0;border-left:0;padding-top:5px;border-top:1px solid rgba(169,201,187,.16)}
+   .applique-steps .chip{min-height:44px}
+ }
++
++/* 3D 叠加画布：与 2D 制作台同尺寸，事件仍由 #vaseCanvas 接收 */
++#glCanvas3d{position:absolute; inset:0; z-index:1; width:100%; height:100%; pointer-events:none;}
++#vaseCanvas{position:relative; z-index:1;}
++
++.qc-testbar{display:flex; align-items:center; justify-content:space-between; gap:10px; margin:2px 0 6px; padding:8px 12px; border:1px dashed rgba(226,192,132,.34); border-radius:12px; background:rgba(226,192,132,.06); font-size:12px; line-height:1.5; color:rgba(236,214,176,.9);}
++.qc-testbar b{color:#f3ddb0;}
++.qc-testbar button{flex:0 0 auto; min-height:36px; padding:6px 12px; border-radius:999px; border:1px solid rgba(226,192,132,.4); background:rgba(12,20,17,.45); color:#f3ddb0; font:inherit; font-size:12px; cursor:pointer;}
++.qc-testbar button.is-armed{border-color:var(--ember); color:#ffe0c2; background:rgba(221,141,92,.18);}
++@media (max-width:560px){.qc-testbar{align-items:flex-start; flex-direction:column;}.qc-testbar button{width:100%;}}
+ </style>
+ </head>
+ <body>
+@@ -2154,7 +2168,7 @@
+   <header class="masthead">
+     <div class="seal" aria-hidden="true"><span>青</span><span>瓷</span></div>
+     <div class="masthead-copy">
+-      <p class="eyebrow">龙泉青瓷 · 数字工坊</p>
++      <p class="eyebrow">龙泉青瓷 · 数字工坊 · 3D 经典五步测试</p>
+       <h1>一抔土，一泓青</h1>
+       <p class="lede">在浏览器里亲手做一只青瓷瓶：拉坯、刻花、施釉、烧制，每一步都即时成形。</p>
+     </div>
+@@ -2212,6 +2226,7 @@
+     <section class="stage-col" aria-label="制作台">
+       <div class="stage" id="stage" data-interactive="false">
+         <canvas id="vaseCanvas" aria-label="青瓷制作台：可在瓶身上拖动塑形或刻划，使用下方按钮推进制作流程"></canvas>
++        <canvas id="glCanvas3d" aria-hidden="true"></canvas>
+         <div class="hud" aria-hidden="true">
+           <span class="hud-left" id="hudLeft">第一步 · 拉坯</span>
+           <span class="hud-right" id="hudRight"></span>
+@@ -2545,11 +2560,15 @@
+           <span class="wallet-hint">出窑结算 · 首次出窑 +20</span>
+         </div>
+         <div class="wallet-progress">
+-          <div class="wallet-progress-head"><span>工艺解锁进度 · 工序 / 装饰分开计数</span><b id="workshopProgress">工序 0 / 2 · 装饰 0 / 6</b></div>
++          <div class="wallet-progress-head"><span title="工序 / 装饰分开计数">工艺解锁进度</span><b id="workshopProgress">工序 0 / 2 · 装饰 0 / 6</b></div>
+           <div class="wallet-pips" id="workshopPips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+           <div class="atlas-bar" aria-hidden="true"><span id="workshopBarFill"></span></div>
+         </div>
+       </div>
++      <div class="qc-testbar" id="qcTestBar">
++        <span><b>3D 测试版</b>：新档默认 999 铜币，图鉴与记录独立存档。</span>
++        <button type="button" id="qcTestReset">重置测试存档</button>
++      </div>
+       <div class="atlas-section-title workshop-sec"><span class="sec-index">01</span><span class="sec-name">玩法选择</span><span class="sec-sub">经典五步与装饰工坊都从拉坯开始；窑火实验直接从施釉开始</span></div>
+       <div class="mode-grid" id="modeGrid">
+         <button class="mode-card" type="button" data-mode="classic">
+@@ -2645,6 +2664,7 @@
+   <img src="assets/icons/craft_diancai.webp" alt="" width="1" height="1">
+   <img src="assets/icons/craft_duoci.webp" alt="" width="1" height="1">
+   <img src="assets/icons/craft_dusu.webp" alt="" width="1" height="1">
++  <img src="assets/icons/craft_dusu_ear.webp" alt="" width="1" height="1">
+   <img src="assets/icons/craft_kehua.webp" alt="" width="1" height="1">
+   <img src="assets/icons/craft_lianbanwen.webp" alt="" width="1" height="1">
+   <img src="assets/icons/craft_loukong.webp" alt="" width="1" height="1">
+@@ -2664,5 +2684,6 @@
+ <script src="assets/js/qingci-ui.js"></script>
+ <script src="assets/js/xhs-safe-area.js"></script>
+ <script src="assets/js/platform-top.js"></script>
++<script src="assets/js/qingci-3d.js"></script>
+ </body>
+ </html>
+\ No newline at end of file

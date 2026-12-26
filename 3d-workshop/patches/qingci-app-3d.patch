@@ -1,0 +1,253 @@
+--- a/assets/js/qingci-app.js
++++ b/assets/js/qingci-app.js
+@@ -108,15 +108,15 @@
+       hint: '最高窑温高于 1308℃，釉料过熔，易流釉、惊裂'
+     }
+   };
+-  var ATLAS_KEY = 'qingci_atlas_v1';
++  var ATLAS_KEY = 'qingci3d_atlas_v1';
+   var ATLAS_MAX = 200;
+   var ATLAS_PAGE = 12;
+   var RECORDS_BASE_MAX = 24;
+   var RECORDS_EXPANDED_MAX = 200;
+-  var RECORDS_CAP_KEY = 'qingci_records_cap_v1';
++  var RECORDS_CAP_KEY = 'qingci3d_records_cap_v1';
+   var RECORDS_EXPAND_COST = 100;
+-  var STORAGE_NOTICE_KEY = 'qingci_storage_notice_v1';
+-  var SKIP_UNLOCK_KEY = 'qingci_skip_unlocked_v1';
++  var STORAGE_NOTICE_KEY = 'qingci3d_storage_notice_v1';
++  var SKIP_UNLOCK_KEY = 'qingci3d_skip_unlocked_v1';
+   var storageNotice = { full24: false, full200: false };
+   var skipToastTimer = 0;
+   var recordsSelecting = false;
+@@ -146,7 +146,7 @@
+     '莲瓣纹': '莲瓣', '弦纹': '弦影', '刻划': '刀痕', '印花': '菱花', '贴花': '团花',
+     '点彩': '星斑', '露胎': '赭足', '泥条弦带': '弦带', '兽面耳挂环': '兽面', '镂空': '透影', '素烧': '素骨', '多次施釉': '三浸'
+   };
+-  var WORKSHOP_KEY = 'qingci_workshop_v2';
++  var WORKSHOP_KEY = 'qingci3d_workshop_v2';
+   var WORKSHOP_SCHEMA = 3;
+   var PROCESS_ORDER = ['sushao', 'duoci'];
+   var DECOR_ORDER = ['loutai', 'diancai', 'yinhua', 'tiehua', 'dusu', 'loukong'];
+@@ -169,7 +169,7 @@
+     strong: { name: '紫金土·浓', color: '#3d2418', iron: 0.17 },
+     copper: { name: '铜红·实验', color: '#8f3a2a', iron: 0.04 }
+   };
+-  var workshop = { coins: 0, unlocked: {}, selected: {}, firstBonus: false };
++  var workshop = { coins: 999, unlocked: {}, selected: {}, firstBonus: false };
+ 
+   var PRESETS = {
+     cylinder: { h: 1.05, label: '直筒瓶', pts: [[0,.275],[.018,.302],[.045,.312],[.075,.304],[.105,.292],[.14,.322],[.18,.338],[.36,.342],[.6,.338],[.8,.328],[.885,.302],[.94,.292],[.972,.296],[.992,.326],[1,.348]] },
+@@ -1182,6 +1182,18 @@
+     return rankPart + '龙泉窑 · ' + style + ' ' + sigilPart + glazePart + crack + decoPart + shapeName();
+   }
+ 
++  function draw3DVaseOverlay(g, dx, dy, dw, dh) {
++    if (!window.__QC3D_ACTIVE__) return false;
++    var gl = document.getElementById('glCanvas3d');
++    if (!gl || gl.style.display === 'none' || !gl.width || !gl.height) return false;
++    try {
++      g.drawImage(gl, dx, dy, dw, dh);
++      return true;
++    } catch (err) {
++      return false;
++    }
++  }
++
+   function captureThumb() {
+     if (!ctx) return '';
+     try {
+@@ -1195,7 +1207,10 @@
+       tg.fillRect(0, 0, 180, 230);
+       var sc = Math.max(180 / W, 230 / H);
+       var dw = W * sc, dh = H * sc;
+-      tg.drawImage(canvas, (180 - dw) / 2, (230 - dh) / 2, dw, dh);
++      var tx = (180 - dw) / 2, ty = (230 - dh) / 2;
++      tg.drawImage(canvas, tx, ty, dw, dh);
++      // 3D 模式下瓶身画在叠加的 WebGL 画布上，缩略图需要再叠一层，否则只剩轮盘。
++      draw3DVaseOverlay(tg, tx, ty, dw, dh);
+       return tc.toDataURL('image/jpeg', 0.76);
+     } catch (err) {
+       return '';
+@@ -1528,6 +1543,7 @@
+     }
+   }
+   function toggleCraftSelected(id) {
++    if (state.stage === 4) return; // 成器后已结算，工艺标签只读，避免标题/统计与釉层状态不一致
+     if (!craftUnlocked(id)) return;
+     if (id === 'sushao' && craftOn('duoci') && craftOn('sushao')) return; // 多次施釉的前置素烧不可单独关掉
+     var turningOn = !craftOn(id);
+@@ -1581,7 +1597,10 @@
+         btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+         btn.title = (on ? '点击停用：' : '点击启用：') + CRAFTS[id].name + (g.key === 'process' ? '（工序，可与装饰叠加）' : '（装饰，可与工序叠加）');
+         btn.textContent = CRAFTS[id].name;
+-        if (id === 'sushao' && craftOn('duoci')) {
++        if (state.stage === 4) {
++          btn.disabled = true;
++          btn.title = '已出窑成器，工艺标签只读';
++        } else if (id === 'sushao' && craftOn('duoci')) {
+           btn.disabled = true;
+           btn.title = '多次施釉自动带出前置素烧';
+         }
+@@ -2646,7 +2665,16 @@
+   function syncPrimary() {
+     var s = state.stage;
+     var floor = startStageForMode();
+-    btnBack.hidden = (s <= floor || s === 4);
++    btnBack.hidden = (s <= floor);
++    if (s === 4) {
++      btnBack.textContent = '重新入窑';
++      btnBack.title = '重新入窑（← 或 B）';
++      btnBack.setAttribute('aria-label', '重新入窑');
++    } else {
++      btnBack.textContent = '上一步';
++      btnBack.title = '上一步（← 或 B）';
++      btnBack.removeAttribute('aria-label');
++    }
+     btnSave.hidden = s !== 4;
+     var canSkip = !!(state.skipUnlocked && s < 4 && !(s === 3 && state.fire.done));
+     btnSkip.hidden = !canSkip;
+@@ -2657,7 +2685,11 @@
+     if (s === 0) {
+       label = '完成拉坯';
+       hint = '在瓶身上左右拖：推宽或收窄；上下拖：拉高或压低。'
+-        + (craftOn('dusu') ? '泥条可直接拖动，或用上方滑杆调整上下位置。' : '');
++        + (craftOn('dusu')
++          ? (state.dusuTemplate === 'ear'
++            ? '兽面耳挂环已贴在瓶颈两侧，随瓶身旋转查看，无需拖动泥条。'
++            : '泥条可直接拖动，或用上方滑杆调整上下位置。')
++          : '');
+     } else if (s === 1) {
+       label = '完成刻花';
+       if (state.carveTool === 'free') hint = '按住瓶身拖动，直接刻划线条。';
+@@ -2812,11 +2844,16 @@
+     syncDusuUI();
+     var interactive = (s === 0 || s === 1 || s === 4);
+     stageEl.dataset.interactive = interactive ? 'true' : 'false';
++    var earOn = craftOn('dusu') && state.dusuTemplate === 'ear';
+     if (s === 0 && !state.modified) {
+       stageTip.hidden = false;
+       stageTip.textContent = craftOn('dusu')
+-        ? '按住泥条可上下拖动；滑杆也能调位置 · 按住瓶身左右/上下拖可改器形'
++        ? (earOn
++          ? '兽面耳挂环贴在瓶颈两侧 · 按住瓶身左右/上下拖可改器形'
++          : '按住泥条可上下拖动；滑杆也能调位置 · 按住瓶身左右/上下拖可改器形')
+         : '按住瓶身左右拖动 · 上下拖动';
++    } else if (s === 0 && earOn) {
++      stageTip.hidden = false; stageTip.textContent = '兽面耳挂环随瓶身旋转查看 · 按住瓶身左右/上下拖可改器形';
+     } else if (s === 0 && craftOn('dusu')) {
+       stageTip.hidden = false; stageTip.textContent = '按住泥条上下拖动可调位置 · 也可用上方滑杆';
+     } else if (s === 1 && state.carveTool === 'free') {
+@@ -3395,6 +3432,7 @@
+         : [{ type: 'band', t: state.dusuBands[0] }, { type: 'band', t: state.dusuBands[1] }];
+       syncDusuUI();
+       syncPrimary();
++      syncStageDecor();
+       draw(performance.now());
+       lastHud = 0;
+     });
+@@ -4185,6 +4223,31 @@
+     // 陶轮
+     drawWheel(rot);
+ 
++    // 3D 测试版：2D 画布只保留陶轮与背景，瓶身交给叠加的 WebGL 画布；
++    // 这里仍计算投影数组，供 pickSurface / carvePick 的指针命中继续使用。
++    if (window.__QC3D_ACTIVE__) {
++      var j3, i3, idx3;
++      for (j3 = 0; j3 <= NR; j3++) {
++        var r3 = rad[j3];
++        var y3 = (j3 / NR) * height;
++        var jlo3 = Math.max(0, j3 - 1), jhi3 = Math.min(NR, j3 + 1);
++        var drdy3 = (rad[jhi3] - rad[jlo3]) / ((jhi3 - jlo3) * (height / NR));
++        var inv3 = 1 / Math.sqrt(1 + drdy3 * drdy3);
++        for (i3 = 0; i3 <= NS; i3++) {
++          var a3 = (i3 / NS) * TAU + rot, sa3 = Math.sin(a3), ca3 = Math.cos(a3);
++          idx3 = j3 * (NS + 1) + i3;
++          pxA[idx3] = cx + r3 * sa3 * S;
++          pyA[idx3] = floorY - y3 * S + r3 * ca3 * S * K;
++          zA[idx3] = r3 * ca3;
++          yA[idx3] = y3;
++          nxA[idx3] = sa3 * inv3;
++          nyA[idx3] = -drdy3 * inv3;
++          nzA[idx3] = ca3 * inv3;
++        }
++      }
++      return;
++    }
++
+     // 瓶口内腔（先画，随后被外壁遮住下缘）
+     var rTop = rad[NR];
+     var topCy = floorY - height * S * sqY;
+@@ -4983,6 +5046,8 @@
+       var dx = 540 - cx * scale;
+       var dy = 606 - vaseCenterY * scale;
+       g.drawImage(canvas, 0, 0, canvas.width, canvas.height, dx, dy, W * scale, H * scale);
++      // 3D 模式下 2D 画布只画了陶轮，瓶身在 #glCanvas3d 上；导出图同样叠回去。
++      draw3DVaseOverlay(g, dx, dy, W * scale, H * scale);
+ 
+       g.textAlign = 'center';
+       var Oe = getOutcome();
+@@ -6046,6 +6111,56 @@
+     stageEl.classList.remove('is-dragging');
+   });
+ 
++  /* ---------- 3D 桥接（测试版） ---------- */
++  window.__QINGCI_3D__ = {
++    snapshot: function() {
++      var now = performance.now();
++      var info = fireInfo(now);
++      var O = getOutcome();
++      var fired = (O && O.final) ? O.final : [158, 196, 178];
++      return {
++        now: now,
++        stage: state.stage,
++        key: STEPS[state.stage] ? STEPS[state.stage].key : 'throw',
++        height: state.height,
++        rot: state.rot,
++        rad: state.rad,
++        info: info,
++        outcome: O,
++        coverage: glazeVisualCoverage(),
++        loutai: craftOn('loutai'),
++        glazeMaskUsed: state.glazeMaskUsed,
++        glazeMask: state.glazeMask,
++        glazeType: state.glazeType,
++        geWare: !!(GLAZES[state.glazeType] && GLAZES[state.glazeType].style === '哥窑风'),
++        glazeRounds: state.glazeRounds,
++        fire: { active: state.fire.active, done: state.fire.done },
++        dots: state.dots,
++        dotColors: state.dots.map(function(d) { return derivedDotColor(d, O, fired); }),
++        strokes: state.strokes,
++        appliques: state.appliques,
++        dusuBands: state.dusuBands,
++        dusuTemplate: state.dusuTemplate,
++        loukong: craftOn('loukong'),
++        craftOn: {
++          loutai: craftOn('loutai'), diancai: craftOn('diancai'), yinhua: craftOn('yinhua'),
++          tiehua: craftOn('tiehua'), dusu: craftOn('dusu'), loukong: craftOn('loukong'),
++          sushao: craftOn('sushao'), duoci: craftOn('duoci')
++        },
++        coins: workshop.coins
++      };
++    },
++    layout: function() { return { W: W, H: H, cx: cx, floorY: floorY, S: S, K: K, DPR: DPR }; },
++    resetTest: function() {
++      try {
++        if (window.localStorage) {
++          [WORKSHOP_KEY, ATLAS_KEY, RECORDS_CAP_KEY, SKIP_UNLOCK_KEY, STORAGE_NOTICE_KEY].forEach(function(k) { window.localStorage.removeItem(k); });
++        }
++      } catch (err) {}
++      window.location.reload();
++    }
++  };
++
+   /* ---------- 初始化 ---------- */
+   try {
+     var hs = history.state;
+@@ -6067,5 +6182,6 @@
+   loadWorkshop();
+   resetAll();
+   requestAnimationFrame(frame);
++  try { window.dispatchEvent(new Event('qingci3d-bridge-ready')); } catch (err) {}
+ 
+ })();

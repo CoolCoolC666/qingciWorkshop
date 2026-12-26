@@ -1,0 +1,16 @@
+{
+  "name": "qingci-3d-remake",
+  "version": "1.0.0",
+  "private": true,
+  "description": "青瓷制作工坊 3D重制版 · Three.js 正交 Lathe 渲染桥",
+  "scripts": {
+    "build": "esbuild src/qingci-3d.js --bundle --minify --format=iife --target=es2020 --legal-comments=eof --outfile=assets/js/qingci-3d.js",
+    "build:xhs": "esbuild src/qingci-3d.js --bundle --minify --format=iife --target=es2017 --legal-comments=eof --outfile=assets/js/qingci-3d.js"
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

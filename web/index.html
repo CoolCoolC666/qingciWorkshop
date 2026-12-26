@@ -1,0 +1,2668 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>一抔土，一泓青 · 青瓷制作交互</title>
+<meta name="description" content="在浏览器里亲手做一只青瓷瓶：拉坯、刻花、施釉、烧制，全部由 Canvas 实时绘制。">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='7' fill='%23b0412d'/%3E%3Ctext x='32' y='45' font-family='serif' font-size='38' font-weight='700' text-anchor='middle' fill='%23f4ede2'%3E%E9%9D%92%3C/text%3E%3C/svg%3E">
+<style>
+:root{
+  --ink:#101917;
+  --ink-2:#16211e;
+  --ink-3:#1d2b27;
+  --mist:#e9efe9;
+  --dim:#a7b6ad;
+  --faint:#8a9c93;
+  --celadon:#a9c9bb;
+  --celadon-ink:#0e1614;
+  --celadon-soft:rgba(169,201,187,.14);
+  --ember:#dd8d5c;
+  --cinnabar:#a93e2c;
+  --line:rgba(233,239,233,.14);
+  --line-strong:rgba(233,239,233,.3);
+  --serif:"Noto Serif SC","Songti SC","STSong","SimSun",serif;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0;
+  min-height:100vh;
+  color:var(--mist);
+  font-family:var(--serif);
+  font-size:15px;
+  line-height:1.8;
+  -webkit-tap-highlight-color:transparent;
+  -webkit-user-select:none; user-select:none;
+  -webkit-touch-callout:none;
+  -webkit-user-drag:none;
+  background:
+    radial-gradient(90% 55% at 82% -8%, rgba(122,164,148,.17), transparent 62%),
+    radial-gradient(70% 50% at -5% 100%, rgba(72,100,90,.22), transparent 66%),
+    var(--ink);
+  -webkit-font-smoothing:antialiased;
+}
+[hidden]{display:none !important}
+::selection{background:rgba(169,201,187,.35); color:#fff}
+button{font-family:inherit; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none}
+input,textarea{-webkit-user-select:text; user-select:text; -webkit-touch-callout:none}
+:focus-visible{outline:2px solid var(--celadon); outline-offset:3px}
+
+/* 细颗粒纸纹，给深色底一点实体感 */
+.grain{
+  position:fixed; inset:0; z-index:1; pointer-events:none; opacity:.055;
+  mix-blend-mode:overlay;
+  background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.86' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.page{
+  position:relative; z-index:2;
+  max-width:1360px; margin:0 auto;
+  padding:30px clamp(18px,3.6vw,54px) 36px;
+}
+
+/* 抬头 */
+.masthead{
+  display:flex; align-items:flex-start; gap:20px;
+  padding-bottom:20px; margin-bottom:24px;
+  border-bottom:1px solid var(--line);
+}
+.seal{
+  flex:0 0 auto; width:44px; padding:7px 0 6px;
+  display:flex; flex-direction:column; align-items:center;
+  background:var(--cinnabar); color:#f4ede2;
+  font-size:17px; font-weight:700; line-height:1.16;
+  border-radius:2px; transform:rotate(-2deg);
+  box-shadow:inset 0 0 0 1px rgba(255,244,230,.28);
+  user-select:none;
+  margin-top:6px;
+}
+.masthead h1{
+  margin:0 0 6px;
+  font-size:clamp(36px,4.5vw,62px);
+  font-weight:900; line-height:1.1; letter-spacing:.02em;
+  text-wrap:balance;
+}
+.lede{
+  margin:0; max-width:42em;
+  color:var(--dim); font-size:15px; line-height:1.8;
+}
+
+/* 主区 */
+.workspace{
+  display:grid;
+  grid-template-columns:296px minmax(0,1fr);
+  grid-template-areas:"rail stage";
+  gap:clamp(22px,3vw,46px);
+  align-items:start;
+}
+.rail{
+  grid-area:rail;
+  position:sticky; top:22px;
+  display:flex; flex-direction:column; gap:22px;
+}
+.steps{
+  list-style:none; margin:0; padding:0;
+  display:flex; flex-direction:column;
+}
+.steps li + li{border-top:1px solid var(--line);}
+.step-btn{
+  width:100%; display:grid; grid-template-columns:28px 1fr auto;
+  align-items:center; gap:10px;
+  padding:12px 6px; border:0; background:transparent;
+  color:var(--dim); font-size:15.5px; text-align:left;
+  cursor:pointer; transition:color .18s, background .18s;
+  border-radius:2px;
+}
+.step-btn .num{
+  font-size:13px; color:var(--faint); line-height:1;
+  width:24px; height:24px; border:1px solid var(--line);
+  border-radius:50%; display:inline-flex; align-items:center; justify-content:center;
+  transition:border-color .18s, background .18s, color .18s;
+}
+.step-btn .label{font-weight:600; letter-spacing:.06em}
+.step-btn .status{font-size:12px; color:var(--faint); letter-spacing:.08em}
+.step-btn:not(:disabled):not(.is-current):hover{color:var(--mist); background:rgba(233,239,233,.03)}
+.step-btn:disabled{opacity:.42; cursor:default}
+.step-btn.is-done{color:var(--dim)}
+.step-btn.is-done .num{background:rgba(169,201,187,.2); border-color:rgba(169,201,187,.45); color:var(--celadon)}
+.step-btn.is-current{color:var(--mist); background:var(--celadon-soft); box-shadow:inset 2px 0 0 var(--celadon)}
+.step-btn.is-current .num{background:var(--celadon); border-color:var(--celadon); color:var(--celadon-ink); font-weight:700}
+.step-btn.is-current .status{color:var(--celadon)}
+
+.note{border-top:1px solid var(--line); padding-top:16px}
+.note h2{margin:0 0 10px; font-size:19px; font-weight:700; letter-spacing:.02em; line-height:1.4}
+.note p{margin:0 0 12px; max-width:35ch; color:var(--dim); font-size:14.5px; line-height:1.95}
+.note .src{
+  margin:14px 0 0; padding-left:11px; border-left:1px solid var(--line-strong);
+  color:var(--faint); font-size:12.5px; line-height:1.75; max-width:38ch;
+}
+.stats{
+  display:grid; grid-template-columns:auto 1fr; gap:7px 16px;
+  margin:14px 0 0; padding:13px 0 0; border-top:1px solid var(--line);
+  font-size:13.5px;
+}
+.stats dt{color:var(--faint); font-weight:400}
+.stats dd{margin:0; color:var(--mist); font-variant-numeric:tabular-nums; letter-spacing:.02em}
+
+/* 舞台列 */
+.stage-col{grid-area:stage; min-width:0; display:flex; flex-direction:column; gap:13px}
+.stage{
+  position:relative; overflow:hidden;
+  height:clamp(400px,58vh,580px);
+  border:1px solid var(--line); border-radius:5px;
+  touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+  background:
+    radial-gradient(78% 66% at 50% 34%, #2b3a34 0%, #1c2823 46%, #121a17 100%);
+  box-shadow:inset 0 0 80px rgba(0,0,0,.35);
+}
+.stage::after{
+  content:""; position:absolute; inset:0; pointer-events:none;
+  background:radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(7,11,10,.5) 100%);
+}
+.stage canvas{
+  display:block; width:100%; height:100%;
+  position:relative; z-index:1;
+  touch-action:none; user-select:none; -webkit-user-select:none;
+  -webkit-touch-callout:none; -webkit-user-drag:none;
+}
+.stage[data-interactive="true"] canvas{cursor:grab}
+.stage[data-stage="glaze"] canvas{cursor:pointer}
+.stage.is-dragging canvas{cursor:grabbing}
+.hud{
+  position:absolute; z-index:2; top:0; left:0; right:0;
+  display:flex; justify-content:space-between; align-items:baseline; gap:16px;
+  padding:15px 18px; pointer-events:none;
+  font-size:12.5px; letter-spacing:.06em;
+}
+.hud-left{color:var(--dim); display:inline-flex; align-items:center; gap:8px}
+.hud-left::before{content:""; width:6px; height:6px; background:var(--celadon); transform:rotate(45deg); flex:0 0 auto}
+.hud-right{color:var(--celadon); font-variant-numeric:tabular-nums; text-align:right; transition:color .3s}
+.hud-right.hot{color:var(--ember)}
+.stage-tip{
+  position:absolute; z-index:2; left:50%; bottom:16px; transform:translateX(-50%);
+  pointer-events:none; white-space:nowrap;
+  padding:6px 12px; border:1px solid var(--line);
+  background:rgba(13,20,18,.72); color:var(--dim);
+  font-size:12.5px; letter-spacing:.06em; border-radius:2px;
+}
+.bisque-glow{position:absolute; inset:0; z-index:3; pointer-events:none; opacity:0; background:radial-gradient(ellipse at 50% 84%, rgba(255,146,64,.55), rgba(255,96,28,.2) 40%, rgba(255,96,28,0) 68%)}
+.stage.is-bisque .bisque-glow{animation:bisqueGlow 1.5s ease-out}
+@keyframes bisqueGlow{0%{opacity:0}18%{opacity:1}55%{opacity:.72}100%{opacity:0}}
+.bisque-toast{position:absolute; z-index:4; left:50%; top:18%; transform:translateX(-50%); pointer-events:none; padding:7px 14px; border:1px solid rgba(255,176,110,.55); border-radius:999px; background:rgba(42,22,12,.86); color:#ffe0c2; font-size:12px; letter-spacing:.04em; white-space:nowrap; box-shadow:0 8px 24px rgba(0,0,0,.28); opacity:0}
+.stage.is-bisque .bisque-toast{animation:bisqueToast 1.5s ease}
+@keyframes bisqueToast{0%{opacity:0; transform:translate(-50%,6px)}12%,78%{opacity:1; transform:translate(-50%,0)}100%{opacity:0; transform:translate(-50%,-4px)}}
+.fallback{
+  position:absolute; inset:0; z-index:3;
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px;
+  padding:24px; text-align:center; color:var(--dim); font-size:13.5px;
+  background:radial-gradient(80% 70% at 50% 35%, #2b3a34, #121a17);
+}
+.fallback svg{width:120px; height:auto; opacity:.85}
+
+/* 工具条 */
+.tools{display:flex; flex-direction:column; gap:9px; min-height:40px}
+.toolrow{display:flex; align-items:center; flex-wrap:wrap; gap:8px 10px}
+.tool-label{font-size:12.5px; color:var(--faint); letter-spacing:.08em; min-width:4.6em}
+.chips{display:flex; flex-wrap:wrap; gap:7px}
+.chip{
+  appearance:none; padding:6px 14px;
+  border:1px solid var(--line); border-radius:2px;
+  background:transparent; color:var(--dim);
+  font-size:13.5px; letter-spacing:.04em; line-height:1.6;
+  cursor:pointer; transition:color .16s, border-color .16s, background .16s;
+}
+.chip:not(.active):not([aria-pressed="true"]):hover{color:var(--mist); border-color:var(--line-strong)}
+.chip.active, .chip[aria-pressed="true"]{
+  color:var(--celadon-ink); background:var(--celadon); border-color:var(--celadon); font-weight:600;
+}
+.chip.quiet{color:var(--faint); border-style:dashed}
+.chip.quiet:hover{color:var(--mist); border-color:var(--line-strong)}
+.dip-btn{
+  display:inline-flex; align-items:center; gap:8px;
+  padding:7px 16px; border-radius:2px;
+  border:1px solid rgba(169,201,187,.5);
+  background:var(--celadon-soft); color:var(--mist);
+  font-size:13.5px; letter-spacing:.08em; line-height:1.6;
+  cursor:pointer; user-select:none; -webkit-user-select:none; touch-action:none;
+  transition:background .16s, border-color .16s;
+}
+.dip-btn .dot{width:8px; height:8px; border-radius:50%; background:var(--celadon); flex:0 0 auto}
+.dip-btn.holding, .dip-btn:active{background:rgba(169,201,187,.3); border-color:var(--celadon)}
+.dip-btn.full{border-color:var(--line); color:var(--celadon); background:transparent}
+.dip-btn.full .dot{background:var(--celadon)}
+.dip-btn.shake{animation:shake .36s ease}
+.brush-clear{border-style:dashed; border-color:var(--line-strong); background:transparent; color:var(--dim); margin-left:8px}
+.brush-clear:hover{border-color:var(--celadon); color:var(--mist)}
+.dot-swatches{gap:8px}
+.dot-swatch{
+  width:30px; height:30px; padding:0; border-radius:50%;
+  border:1px solid rgba(233,239,233,.32); background:var(--sw,#8c4a27);
+  cursor:pointer; touch-action:manipulation; position:relative;
+  transition:transform .12s ease, box-shadow .16s ease;
+}
+.dot-swatch:hover{transform:scale(1.06)}
+.dot-swatch:active{transform:scale(.88)}
+.dot-swatch.active{box-shadow:0 0 0 2px var(--ink-2), 0 0 0 4px var(--celadon)}
+.dot-color-tools{display:flex; align-items:center; gap:7px}
+.dot-color-pick{
+  width:30px; height:30px; border-radius:50%; overflow:hidden; position:relative;
+  border:1px dashed var(--line-strong); display:inline-flex; align-items:center; justify-content:center;
+  cursor:pointer; background:conic-gradient(#b43c2c,#c49a3a,#4d7b5e,#385e86,#6e4a72,#b43c2c);
+}
+.dot-color-pick input{
+  position:absolute; inset:-4px; width:38px; height:38px; padding:0; border:0;
+  opacity:0; cursor:pointer;
+}
+.dot-color-pick:focus-within{outline:2px solid var(--celadon); outline-offset:2px}
+.dot-color-hex{
+  width:82px; padding:5px 7px; border:1px solid var(--line); border-radius:2px;
+  background:transparent; color:var(--mist); font-family:var(--serif); font-size:12.5px;
+  letter-spacing:.04em; line-height:1.4; text-transform:uppercase;
+}
+.dot-color-hex:focus{outline:none; border-color:var(--celadon)}
+@media (max-width:560px){
+  .dot-swatch{width:34px; height:34px}
+  .dot-color-pick{width:34px; height:34px}
+  .dot-color-hex{width:78px; min-height:34px}
+}
+@keyframes shake{
+  0%,100%{transform:translateX(0)}
+  25%{transform:translateX(-4px)}
+  75%{transform:translateX(4px)}
+}
+
+/* 操作条 */
+.actionbar{display:flex; align-items:center; gap:12px; min-height:44px}
+.hint{flex:1; margin:0; color:var(--faint); font-size:12.5px; line-height:1.65; letter-spacing:.02em}
+.btn{
+  appearance:none; cursor:pointer;
+  padding:10px 22px; border-radius:2px; border:1px solid transparent;
+  font-size:14.5px; font-weight:600; letter-spacing:.1em; line-height:1.5;
+  color:var(--mist); background:transparent;
+  transition:background .16s, color .16s, border-color .16s, opacity .16s;
+  white-space:nowrap;
+}
+.btn.primary{background:var(--celadon); color:var(--celadon-ink); min-width:132px}
+.btn.primary:hover:not(:disabled){background:#bcd8cb}
+.btn.primary:disabled{opacity:.45; cursor:default}
+.btn.ghost{border-color:var(--line); color:var(--dim); font-weight:400; padding:10px 18px}
+.btn.ghost:hover:not(:disabled){color:var(--mist); border-color:var(--line-strong)}
+.btn.ghost:disabled{opacity:.4; cursor:default}
+.btn.skip{border-color:rgba(226,192,132,.42); color:#efd09f; padding:10px 14px; letter-spacing:.1em}
+.btn.skip:hover:not(:disabled){border-color:rgba(226,192,132,.7); color:#ffe3b0; background:rgba(226,192,132,.08)}
+.btn.skip[hidden]{display:none !important}
+
+/* 页脚 */
+.colophon{
+  margin-top:34px; padding-top:16px; border-top:1px solid var(--line);
+  color:var(--faint); font-size:12.5px; line-height:1.8;
+}
+.colophon p{margin:0 0 4px; max-width:72em}
+.colophon .ref-label{color:var(--dim); letter-spacing:.1em; margin-right:8px}
+
+/* 图鉴入口 */
+.masthead{position:relative}
+.masthead-copy{min-width:0}
+.atlas-open{
+  flex:0 0 auto; margin-left:auto; align-self:flex-start;
+  display:inline-flex; align-items:center; gap:8px;
+  padding:8px 14px; border:1px solid var(--line-strong); border-radius:2px;
+  background:rgba(169,201,187,.08); color:var(--mist);
+  font-size:13.5px; letter-spacing:.08em; line-height:1.6; cursor:pointer;
+  transition:border-color .16s, background .16s, color .16s;
+}
+.atlas-open:hover{border-color:var(--celadon); background:rgba(169,201,187,.16); color:#fff}
+.atlas-badge{
+  min-width:20px; height:20px; padding:0 5px; border-radius:10px;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:var(--celadon); color:var(--celadon-ink);
+  font-size:11.5px; font-weight:700; font-variant-numeric:tabular-nums; letter-spacing:0;
+}
+
+/* 窑火控制 */
+.toolrow-panel{display:block}
+.kiln-panel{
+  width:100%; padding:13px 15px 12px;
+  border:1px solid var(--line); border-radius:4px;
+  background:linear-gradient(180deg, rgba(233,239,233,.05), rgba(233,239,233,.015));
+}
+.kiln-head{display:flex; align-items:baseline; flex-wrap:wrap; gap:6px 12px; margin-bottom:10px}
+.kiln-title{font-size:14px; color:var(--mist); font-weight:600; letter-spacing:.08em}
+.kiln-sub{flex:1; min-width:10em; font-size:12px; color:var(--faint); line-height:1.6}
+.kiln-relight{
+  appearance:none; border:1px solid var(--line-strong); background:transparent; color:var(--celadon);
+  font-size:12px; padding:4px 10px; border-radius:2px; cursor:pointer; letter-spacing:.04em;
+}
+.kiln-relight:hover{border-color:var(--celadon); background:rgba(169,201,187,.1)}
+.kiln-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 22px}
+.kiln-field{display:flex; flex-direction:column; gap:2px; min-width:0}
+.kiln-label{display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:12.5px; color:var(--dim); letter-spacing:.04em}
+.kiln-label b{color:var(--celadon); font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; font-size:13px}
+.kiln-range{width:100%; height:22px; margin:0; accent-color:var(--celadon); cursor:pointer; background:transparent}
+.kiln-range:disabled{opacity:.42; cursor:default}
+.kiln-hint{font-size:11.5px; color:var(--faint); line-height:1.55}
+.kiln-preview{
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 10px;
+  margin-top:10px; padding-top:10px; border-top:1px solid var(--line);
+  font-size:12.5px; color:var(--dim);
+}
+.kiln-dot{
+  width:13px; height:13px; border-radius:50%; flex:0 0 auto;
+  border:1px solid rgba(255,255,255,.3);
+  box-shadow:0 0 0 3px rgba(169,201,187,.08);
+  background:#9dc4b0;
+}
+.kiln-preview b{color:var(--mist); font-weight:600; font-size:13.5px}
+.kiln-preview-sub{margin-left:auto; color:var(--faint); text-align:right; line-height:1.55}
+
+/* 青瓷图鉴弹层 */
+body.is-atlas-open{overflow:hidden}
+.atlas-modal{position:fixed; inset:0; z-index:60; display:flex; align-items:center; justify-content:center; padding:22px}
+.atlas-backdrop{position:absolute; inset:0; background:rgba(5,9,8,.8); -webkit-backdrop-filter:blur(3px); backdrop-filter:blur(3px)}
+.atlas-panel{
+  position:relative; z-index:1; width:min(960px,100%); max-height:88vh; overflow:auto;
+  padding:22px clamp(16px,3vw,30px) 24px;
+  border:1px solid var(--line-strong); border-radius:6px;
+  background:linear-gradient(180deg,#1a2622,#111a17);
+  box-shadow:0 30px 80px rgba(0,0,0,.55); color:var(--mist);
+}
+.atlas-head{display:flex; justify-content:space-between; align-items:flex-start; gap:16px; padding-bottom:14px; border-bottom:1px solid var(--line)}
+.atlas-head h2{margin:0 0 4px; font-size:22px; letter-spacing:.1em; line-height:1.3}
+.atlas-head p{margin:0; max-width:60ch; color:var(--dim); font-size:12.5px; line-height:1.75}
+.atlas-close{
+  appearance:none; flex:0 0 auto; padding:7px 14px; border:1px solid var(--line); border-radius:2px;
+  background:transparent; color:var(--dim); font-size:12.5px; letter-spacing:.08em; cursor:pointer;
+}
+.atlas-close:hover{color:var(--mist); border-color:var(--line-strong)}
+.atlas-progress{display:flex; align-items:center; gap:12px; margin:14px 0 2px; font-size:12.5px; color:var(--dim)}
+.atlas-progress b{color:var(--celadon); font-variant-numeric:tabular-nums}
+.atlas-bar{flex:1; height:4px; border-radius:2px; background:rgba(233,239,233,.12); overflow:hidden}
+.atlas-bar span{display:block; width:0; height:100%; background:var(--celadon); transition:width .25s}
+.atlas-section-title{display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 10px; margin:18px 0 9px; font-size:14px; font-weight:600; letter-spacing:.1em; color:var(--mist)}
+.atlas-section-title span{font-size:12px; font-weight:400; letter-spacing:.02em; color:var(--faint)}
+.species-grid{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px}
+.species-card{
+  appearance:none; display:flex; flex-direction:column; align-items:flex-start; gap:4px;
+  padding:10px 10px 9px; border:1px solid var(--line); border-radius:3px;
+  background:rgba(233,239,233,.025); color:var(--dim); text-align:left; cursor:pointer;
+  transition:border-color .16s, background .16s, color .16s;
+}
+.species-card:hover{border-color:var(--line-strong)}
+.species-card.is-seen{color:var(--mist); background:rgba(169,201,187,.07)}
+.species-card.is-active{border-color:var(--celadon); box-shadow:inset 0 0 0 1px rgba(169,201,187,.28)}
+.species-swatch{
+  width:25px; height:25px; border-radius:50%; margin-bottom:2px;
+  border:1px solid rgba(255,255,255,.24); opacity:.28;
+  box-shadow:inset -3px -4px 7px rgba(0,0,0,.22), inset 2px 2px 5px rgba(255,255,255,.22);
+}
+.species-card.is-seen .species-swatch{opacity:1}
+.species-name{font-size:13.5px; font-weight:600; letter-spacing:.06em; line-height:1.4}
+.species-meta{font-size:10.5px; color:var(--faint); letter-spacing:.06em}
+.species-hint{font-size:11px; color:var(--faint); line-height:1.55}
+.species-state{font-size:10.5px; color:var(--faint); letter-spacing:.08em}
+.species-card.is-seen .species-state{color:var(--celadon)}
+.collection-list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px}
+.atlas-card{display:flex; gap:12px; padding:11px; border:1px solid var(--line); border-radius:3px; background:rgba(233,239,233,.025)}
+.atlas-thumb{flex:0 0 76px; width:76px; height:98px; overflow:hidden; border:1px solid var(--line); border-radius:2px; background:#18231f; display:flex; align-items:center; justify-content:center}
+.atlas-thumb img{display:block; width:100%; height:100%; object-fit:cover}
+.atlas-info{flex:1; min-width:0}
+.atlas-card-top{display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:3px}
+.atlas-grade{font-size:11px; letter-spacing:.1em; padding:1px 7px; border:1px solid rgba(169,201,187,.45); border-radius:2px; color:var(--celadon); white-space:nowrap}
+.atlas-grade.is-low{border-color:rgba(221,141,92,.55); color:var(--ember)}
+.atlas-time{font-size:11px; color:var(--faint); white-space:nowrap}
+.atlas-card h4{margin:0 0 4px; font-size:13.5px; font-weight:600; line-height:1.55; letter-spacing:.02em; color:var(--mist)}
+.atlas-cat{margin:0 0 4px; font-size:11.5px; line-height:1.55; color:var(--dim)}
+.atlas-params{margin:0; font-size:11.5px; line-height:1.6; color:var(--faint)}
+.atlas-empty{padding:18px 14px; border:1px dashed var(--line); border-radius:3px; color:var(--faint); font-size:12.5px; text-align:center; line-height:1.7}
+.atlas-rule{margin:16px 0 0; padding-top:12px; border-top:1px solid var(--line); color:var(--faint); font-size:11.5px; line-height:1.8}
+.atlas-rule b{color:var(--dim); font-weight:400}
+.atlas-tools{display:flex; align-items:center; flex-wrap:wrap; margin:12px 0 0}
+.atlas-tools > *{margin:0 8px 8px 0}
+.atlas-cats{display:flex; align-items:center; flex-wrap:wrap; flex:1; min-width:0}
+.atlas-cat-btn{appearance:none; padding:6px 12px; border:1px solid var(--line); border-radius:2px; background:transparent; color:var(--dim); font-family:inherit; font-size:12.5px; letter-spacing:.06em; cursor:pointer; min-height:34px}
+.atlas-cat-btn + .atlas-cat-btn{margin-left:6px}
+.atlas-cat-btn:hover{border-color:var(--line-strong); color:var(--mist)}
+.atlas-cat-btn.is-active{border-color:var(--celadon); background:rgba(169,201,187,.11); color:var(--mist)}
+.atlas-search-wrap{position:relative; flex:0 1 270px; min-width:160px; display:flex; align-items:center}
+.atlas-search{-webkit-appearance:none; appearance:none; width:100%; box-sizing:border-box; min-height:34px; padding:6px 10px 6px 30px; border:1px solid var(--line); border-radius:2px; background:rgba(5,9,8,.35); color:var(--mist); font-family:inherit; font-size:12.5px; line-height:1.4; outline:none}
+.atlas-search:focus{border-color:var(--celadon); box-shadow:0 0 0 1px rgba(169,201,187,.2)}
+.atlas-search::placeholder{color:var(--faint)}
+.atlas-search-icon{position:absolute; left:10px; top:50%; width:10px; height:10px; margin-top:-6px; border:1.5px solid var(--faint); border-radius:50%; pointer-events:none}
+.atlas-search-icon:after{content:""; position:absolute; right:-4px; bottom:-3px; width:5px; height:1.5px; background:var(--faint); transform:rotate(45deg)}
+.atlas-clear{appearance:none; padding:6px 10px; border:1px solid rgba(169,201,187,.4); border-radius:2px; background:rgba(169,201,187,.08); color:var(--celadon); font-family:inherit; font-size:12px; letter-spacing:.04em; cursor:pointer; min-height:34px}
+.atlas-clear:hover{border-color:var(--celadon)}
+.atlas-chips{display:flex; align-items:center; flex-wrap:wrap; margin:0 0 10px; padding:8px 10px 3px; border:1px solid var(--line); border-radius:3px; background:rgba(233,239,233,.02)}
+.atlas-chips[hidden]{display:none}
+.atlas-chip{appearance:none; margin:0 6px 5px 0; padding:4px 9px; border:1px solid var(--line); border-radius:2px; background:transparent; color:var(--dim); font-family:inherit; font-size:11.5px; line-height:1.4; cursor:pointer}
+.atlas-chip:hover{border-color:var(--line-strong); color:var(--mist)}
+.atlas-chip.is-active{border-color:var(--celadon); color:var(--celadon); background:rgba(169,201,187,.1)}
+.atlas-chip-count{margin-left:4px; color:var(--faint); font-size:10.5px; font-variant-numeric:tabular-nums}
+.atlas-chip.is-active .atlas-chip-count{color:var(--celadon)}
+.atlas-more-wrap{display:flex; justify-content:center; margin:12px 0 0}
+.atlas-more-wrap[hidden]{display:none}
+.atlas-more{appearance:none; padding:8px 18px; border:1px solid var(--line-strong); border-radius:2px; background:rgba(169,201,187,.08); color:var(--mist); font-family:inherit; font-size:12.5px; letter-spacing:.06em; cursor:pointer; min-height:38px}
+.atlas-more:hover{border-color:var(--celadon); background:rgba(169,201,187,.16)}
+
+/* 1.2 工坊入口、铜币与工艺谱 */
+.workshop-entry{display:flex; align-items:center; justify-content:space-between; gap:12px; margin:0 0 18px; padding:10px 14px; border:1px solid var(--line); border-radius:3px; background:linear-gradient(90deg, rgba(169,201,187,.09), rgba(233,239,233,.025))}
+.workshop-entry-main{display:flex; align-items:center; flex-wrap:wrap; gap:8px 12px; min-width:0; font-size:12.5px; color:var(--dim)}
+.workshop-entry-title{color:var(--mist); font-weight:600; letter-spacing:.08em}
+.workshop-entry-coins b{color:var(--celadon); font-size:14px; font-variant-numeric:tabular-nums}
+.workshop-entry-scale{color:var(--faint)}
+.workshop-open{appearance:none; flex:0 0 auto; padding:7px 14px; border:1px solid var(--line-strong); border-radius:2px; background:rgba(169,201,187,.1); color:var(--mist); font-size:12.5px; letter-spacing:.08em; cursor:pointer}
+.workshop-open:hover{border-color:var(--celadon); background:rgba(169,201,187,.18)}
+.coin-mark{display:inline-flex; align-items:center; justify-content:center; width:24px; height:24px; border-radius:50%; border:1px solid rgba(221,141,92,.7); background:radial-gradient(circle at 34% 30%, #d9a36c, #8a5a2e 68%, #5f3e22); color:#f7e8cf; font-size:11px; font-weight:700; box-shadow:inset 0 0 0 2px rgba(247,232,207,.2); flex:0 0 auto}
+.coin-mark.big{width:34px; height:34px; font-size:14px}
+.craft-tags{display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:2px 0 12px; font-size:11.5px; color:var(--faint)}
+.craft-tags b{font-weight:400; color:var(--dim)}
+.craft-tag{display:inline-flex; align-items:center; padding:2px 8px; border:1px dashed rgba(169,201,187,.34); border-radius:2px; color:var(--dim); background:transparent; font-family:inherit; font-size:11px; line-height:1.55; cursor:pointer; transition:border-color .16s, color .16s, background .16s}
+.craft-tag::before{content:""; display:inline-block; width:5px; height:5px; margin-right:5px; border:1px solid currentColor; border-radius:50%; background:transparent; flex:0 0 auto}
+.craft-tag.is-on{color:var(--celadon); border-style:solid; border-color:rgba(169,201,187,.5); background:rgba(169,201,187,.09)}
+.craft-tag.is-on::before{background:var(--celadon); border-color:var(--celadon)}
+.craft-tag:hover{border-color:var(--celadon); color:var(--celadon)}
+.craft-tag:focus-visible{outline:2px solid var(--celadon); outline-offset:2px}
+.craft-tag:active{transform:translateY(1px)}
+body.is-workshop-open{overflow:hidden}
+.workshop-panel{width:min(980px,100%)}
+.wallet{display:flex; align-items:center; gap:18px; flex-wrap:wrap; margin:14px 0 2px; padding:12px 14px; border:1px solid var(--line); border-radius:3px; background:rgba(233,239,233,.025)}
+.wallet-coin{display:flex; align-items:center; gap:10px}
+.wallet-coin b{font-size:22px; color:var(--celadon); font-variant-numeric:tabular-nums; line-height:1.2}
+.wallet-coin span{display:block; font-size:11px; color:var(--faint); letter-spacing:.08em}
+.wallet-progress{flex:1; min-width:180px}
+.wallet-progress > span{display:block; margin-bottom:6px; font-size:12px; color:var(--dim)}
+.wallet-progress b{color:var(--celadon); font-variant-numeric:tabular-nums}
+.mode-grid{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px}
+.mode-card{appearance:none; text-align:left; border:1px solid var(--line); border-radius:3px; padding:12px; background:rgba(233,239,233,.025); color:var(--dim); cursor:pointer; font-family:inherit}
+.mode-card:hover{border-color:var(--line-strong)}
+.mode-card.is-active{border-color:var(--celadon); background:rgba(169,201,187,.09); color:var(--mist)}
+.mode-card h3{margin:0 0 4px; font-size:14px; color:var(--mist); letter-spacing:.06em; display:flex; justify-content:space-between; gap:8px; align-items:baseline}
+.mode-card .mode-meta{font-size:10.5px; color:var(--celadon); font-weight:400; letter-spacing:.04em}
+.mode-card p{margin:0 0 8px; font-size:11.5px; line-height:1.65}
+.mode-card .mode-state{font-size:11px; color:var(--faint); letter-spacing:.04em}
+.mode-card.is-active .mode-state{color:var(--celadon)}
+.craft-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px}
+.craft-card{display:flex; flex-direction:column; gap:6px; padding:11px 12px; border:1px solid var(--line); border-radius:3px; background:rgba(233,239,233,.025)}
+.craft-card.is-unlocked{border-color:rgba(169,201,187,.36); background:rgba(169,201,187,.055)}
+.craft-card.is-selected{box-shadow:inset 0 0 0 1px rgba(169,201,187,.24)}
+.craft-head{display:flex; align-items:baseline; gap:8px; flex-wrap:wrap}
+.craft-name{font-size:14px; font-weight:600; letter-spacing:.06em; color:var(--mist)}
+.craft-tier{font-size:10px; padding:1px 6px; border:1px solid var(--line-strong); border-radius:2px; color:var(--faint); letter-spacing:.06em}
+.craft-price{margin-left:auto; font-size:12px; color:var(--ember); font-variant-numeric:tabular-nums; white-space:nowrap}
+.craft-card.is-unlocked .craft-price{color:var(--celadon)}
+.craft-desc{margin:0; font-size:11.5px; line-height:1.65; color:var(--faint); flex:1}
+.craft-action{appearance:none; border:1px solid var(--line-strong); border-radius:2px; background:transparent; color:var(--mist); font-family:inherit; font-size:12px; padding:7px 10px; letter-spacing:.04em; cursor:pointer; min-height:36px}
+.craft-action:hover:not(:disabled){border-color:var(--celadon); background:rgba(169,201,187,.1)}
+.craft-action:disabled{opacity:.5; cursor:default}
+.craft-action.is-on{border-color:var(--celadon); color:var(--celadon); background:rgba(169,201,187,.1)}
+
+@media (max-width:900px){
+  .masthead-copy{padding-right:92px}
+  .atlas-open{position:absolute; top:0; right:0; margin:0; padding:6px 10px; font-size:12.5px; gap:5px}
+  .atlas-badge{min-width:18px; height:18px; font-size:11px}
+  .kiln-panel{padding:11px 12px 10px}
+  .kiln-grid{grid-template-columns:1fr; gap:8px}
+  .kiln-preview-sub{margin-left:0; text-align:left; flex-basis:100%}
+  .kiln-relight{padding:5px 10px; min-height:36px}
+  .atlas-modal{padding:10px}
+  .atlas-panel{max-height:93vh; padding:16px 13px 18px}
+  .atlas-head h2{font-size:19px}
+  .species-grid{grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+  .species-card{padding:9px; min-height:44px}
+  .collection-list{grid-template-columns:1fr}
+  .atlas-close{min-height:40px}
+  .atlas-tools{margin-top:10px}
+  .atlas-cats{flex:1 1 100%; width:100%}
+  .atlas-cat-btn{flex:1 1 auto; padding:6px 8px; font-size:12px; min-height:38px}
+  .atlas-cat-btn + .atlas-cat-btn{margin-left:5px}
+  .atlas-search-wrap{flex:1 1 160px; width:auto; min-width:0; margin-right:6px}
+  .atlas-search{min-height:40px; padding-top:8px; padding-bottom:8px; font-size:14px}
+  .atlas-clear{flex:0 0 auto; min-height:38px}
+  .atlas-chips{margin-bottom:8px; padding:7px 8px 2px}
+  .atlas-chip{min-height:34px; padding:5px 9px}
+  .atlas-more{min-height:42px; padding:9px 18px}
+  .workshop-entry{padding:9px 10px; gap:8px; margin-bottom:13px}
+  .workshop-entry-main{font-size:11.5px; gap:6px 9px}
+  .workshop-entry-scale{width:100%}
+  .workshop-open{padding:7px 10px; font-size:12px; min-height:40px}
+  .mode-grid,.craft-grid{grid-template-columns:1fr}
+  .craft-action{min-height:42px}
+  body{background-attachment:scroll; background-position:58% center}
+}
+
+/* 移动端 */
+@media (max-width:900px){
+  .page{padding:20px 15px 28px}
+  .masthead{gap:14px; padding-bottom:15px; margin-bottom:16px}
+  .seal{width:38px; font-size:15px; padding:5px 0; margin-top:3px}
+  .masthead h1{font-size:clamp(29px,7.8vw,40px); margin-bottom:5px}
+  .lede{font-size:14px; line-height:1.75}
+  .workspace{
+    grid-template-columns:1fr;
+    grid-template-areas:"stage" "steps" "note";
+    gap:15px;
+  }
+  .rail{display:contents}
+  .stage-col{grid-area:stage}
+  .steps{
+    grid-area:steps; display:grid; grid-template-columns:repeat(5,1fr);
+    border-top:1px solid var(--line); border-bottom:1px solid var(--line);
+  }
+  .steps li + li{border-top:0}
+  .step-btn{
+    grid-template-columns:1fr; justify-items:center; gap:4px;
+    padding:8px 2px; min-height:52px; text-align:center; font-size:14px; border-radius:0;
+  }
+  .step-btn.is-current{box-shadow:inset 0 -2px 0 var(--celadon); background:var(--celadon-soft)}
+  .step-btn .label{letter-spacing:.04em; font-weight:600}
+  .step-btn .status{display:none}
+  .step-btn .num{width:22px; height:22px; font-size:12px}
+  .note{grid-area:note; border-top:0; padding-top:0}
+  .note h2{font-size:17px}
+  .note p{max-width:none; font-size:14px}
+  .note .src{max-width:none}
+  .stage{
+    position:-webkit-sticky; position:sticky;
+    top:var(--content-top, 8px); z-index:20;
+    height:min(50vh,400px); min-height:340px;
+    box-shadow:0 16px 38px rgba(6,10,9,.55), inset 0 0 80px rgba(0,0,0,.35);
+  }
+  .hud{display:block; padding:10px 12px 9px; font-size:12px}
+  .hud-left{display:block; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.5}
+  .hud-left::before{display:inline-block; vertical-align:middle; margin-right:6px}
+  .hud-right{display:block; max-width:100%; width:auto; text-align:left; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.5}
+  .stage-tip{font-size:12px; bottom:12px; padding:5px 10px}
+  .tool-label{min-width:100%; font-size:12.5px}
+  .chip{padding:7px 13px; font-size:14px; min-height:44px; min-width:44px}
+  .dip-btn{min-height:44px}
+  .btn.primary{min-height:46px}
+  .actionbar{flex-wrap:wrap; gap:10px}
+  .hint{order:-1; flex-basis:100%; font-size:13px}
+  .actionbar .btn.primary{flex:1 1 130px}
+  .actionbar .btn.ghost{flex:0 0 auto}
+  .colophon{margin-top:26px; font-size:12px}
+}
+
+/* ---------- v1.2.3：界面升级「博物馆展签 × 当代工坊」 ---------- */
+:root{
+  --ink:#0c1412;
+  --ink-2:#131e1b;
+  --ink-3:#1c2b26;
+  --mist:#f1f5f0;
+  --dim:#b8c7be;
+  --faint:#93a79c;
+  --celadon:#b4d2c3;
+  --celadon-ink:#0b1512;
+  --celadon-soft:rgba(180,210,195,.14);
+  --line:rgba(236,242,236,.13);
+  --line-strong:rgba(236,242,236,.3);
+  --serif:"Noto Serif SC","Songti SC","STSong","SimSun",serif;
+  --sans:"Noto Sans SC","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  --r-sm:8px; --r-md:12px; --r-lg:16px;
+  --ease-out:cubic-bezier(.2,.8,.2,1);
+  --spring:cubic-bezier(.34,1.56,.64,1);
+}
+body{
+  font-family:var(--sans);
+  font-size:15px; line-height:1.75; letter-spacing:.01em;
+  background:
+    url("assets/bg/workshop-bright-blur-medium-1920.webp") center / cover no-repeat fixed,
+    radial-gradient(80% 50% at 82% -10%, rgba(122,164,148,.2), transparent 62%),
+    radial-gradient(64% 46% at -6% 102%, rgba(72,100,90,.24), transparent 66%);
+  background-color:var(--ink);
+}
+.page{max-width:1320px; padding:26px clamp(18px,3.2vw,48px) 34px}
+h1,h2,h3,.atlas-head h2,.kiln-title{font-family:var(--serif)}
+
+/* 抬头：展签式题头 */
+.masthead{align-items:center; gap:18px; padding-bottom:18px; margin-bottom:18px; border-bottom:1px solid var(--line)}
+.masthead > * + *{margin-left:0}
+.masthead-copy{margin-left:0}
+.seal{
+  width:46px; padding:8px 0 7px; margin-top:0;
+  border-radius:10px; transform:rotate(-3deg);
+  background:linear-gradient(160deg,#b84833,#8f3224);
+  box-shadow:inset 0 0 0 1px rgba(255,244,230,.3), 0 6px 16px rgba(0,0,0,.24);
+}
+.eyebrow{
+  margin:0 0 7px; color:var(--celadon); font-size:10.5px; font-weight:600;
+  letter-spacing:.2em; line-height:1.4; text-transform:uppercase;
+}
+.masthead h1{
+  margin:0 0 8px; font-size:clamp(32px,3.8vw,52px);
+  letter-spacing:.01em; line-height:1.14;
+}
+.lede{font-size:14.5px; line-height:1.78; color:var(--dim); letter-spacing:.01em}
+.atlas-open{
+  padding:9px 16px; border-radius:999px;
+  border-color:rgba(180,210,195,.36);
+  background:rgba(180,210,195,.1);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08);
+  font-size:13px; letter-spacing:.06em;
+  transition:transform .28s var(--spring), border-color .18s, background .18s, color .18s, box-shadow .18s;
+}
+.atlas-open:hover{border-color:var(--celadon); background:rgba(180,210,195,.18); box-shadow:inset 0 1px 0 rgba(255,255,255,.12), 0 6px 18px rgba(0,0,0,.18)}
+.atlas-badge{font-family:var(--sans); font-variant-numeric:tabular-nums}
+
+/* 工坊入口：一条轻玻璃质感的工具带 */
+.workshop-entry{
+  margin:0 0 18px; padding:9px 10px 9px 14px;
+  border-radius:var(--r-lg); border-color:var(--line);
+  background:linear-gradient(120deg, rgba(180,210,195,.13), rgba(236,242,236,.035));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.06), 0 10px 28px rgba(0,0,0,.14);
+}
+.workshop-entry-main{font-size:12.5px; gap:7px 12px}
+.workshop-entry-title{letter-spacing:.06em}
+.workshop-open{
+  padding:7px 14px; border-radius:999px;
+  border-color:rgba(180,210,195,.34); background:rgba(180,210,195,.1);
+  font-size:12.5px; letter-spacing:.05em;
+  transition:transform .28s var(--spring), border-color .18s, background .18s;
+}
+.workshop-open:hover{border-color:var(--celadon); background:rgba(180,210,195,.2)}
+
+/* 主区与步骤 */
+.workspace{grid-template-columns:272px minmax(0,1fr); gap:clamp(20px,2.6vw,36px)}
+.rail{top:20px; gap:18px}
+.rail > * + *{margin-top:0}
+.steps{
+  gap:2px; padding:6px; border:1px solid var(--line);
+  border-radius:var(--r-lg); background:rgba(236,242,236,.025);
+}
+.steps li + li{border-top:0}
+.step-btn{
+  padding:10px 10px; border-radius:10px;
+  font-size:15px; letter-spacing:.02em;
+  transition:transform .28s var(--spring), color .18s, background .18s, box-shadow .18s;
+}
+.step-btn .num{
+  width:26px; height:26px; border-radius:9px;
+  font-family:var(--serif); font-weight:600;
+}
+.step-btn:not(:disabled):not(.is-current):hover{background:rgba(236,242,236,.05)}
+.step-btn.is-current{
+  background:linear-gradient(90deg, rgba(180,210,195,.2), rgba(180,210,195,.06));
+  box-shadow:inset 0 0 0 1px rgba(180,210,195,.3);
+}
+.step-btn.is-current .num{border-radius:9px}
+.step-btn .label{font-weight:600; letter-spacing:.04em}
+.step-btn .status{font-size:11.5px; letter-spacing:.04em}
+.note{border-top:0; padding:18px 4px 0}
+.note h2{margin:0 0 10px; font-size:21px; line-height:1.36; letter-spacing:.01em}
+.note p{max-width:36ch; font-size:14.5px; line-height:1.88; color:var(--dim)}
+.note .src{
+  max-width:40ch; margin-top:14px; padding:9px 12px;
+  border-left:2px solid rgba(180,210,195,.4); border-radius:0 8px 8px 0;
+  background:rgba(236,242,236,.03); font-size:12px; line-height:1.72;
+}
+
+/* 舞台：让画面成为绝对主角 */
+.stage-col{gap:14px}
+.stage-col > * + *{margin-top:0}
+.stage{
+  height:clamp(420px,58vh,590px);
+  border-color:rgba(236,242,236,.16); border-radius:var(--r-lg);
+  box-shadow:inset 0 0 0 1px rgba(255,255,255,.035), inset 0 0 90px rgba(0,0,0,.32), 0 26px 60px rgba(0,0,0,.26);
+}
+.hud{align-items:center; gap:10px; padding:13px 14px; font-size:12px; letter-spacing:.04em}
+.hud-left,.hud-right{
+  padding:6px 11px; border:1px solid var(--line); border-radius:999px;
+  background:rgba(9,15,13,.56); line-height:1.35;
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+}
+.hud-left{color:var(--mist)}
+.hud-left::before{width:5px; height:5px; border-radius:50%; transform:none}
+.hud-right{color:var(--celadon)}
+.stage-tip{
+  bottom:16px; padding:7px 14px; border-radius:999px;
+  background:rgba(9,15,13,.68); font-size:12px; letter-spacing:.04em;
+  -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);
+}
+
+/* 工具与按钮：圆润、克制、可触摸 */
+.tools{gap:11px}
+.tools > * + *{margin-top:0}
+.actionbar > * + *{margin-left:0}
+.tool-label{font-size:11.5px; letter-spacing:.14em; color:var(--faint)}
+.chip{
+  padding:7px 14px; border-radius:999px;
+  border-color:var(--line); background:rgba(236,242,236,.025);
+  color:var(--dim); font-size:13px; letter-spacing:.02em;
+  transition:transform .28s var(--spring), color .18s, border-color .18s, background .18s, box-shadow .18s;
+}
+.chip:not(.active):not([aria-pressed="true"]):hover{background:rgba(236,242,236,.06)}
+.chip.active, .chip[aria-pressed="true"]{
+  color:var(--celadon-ink); border-color:transparent;
+  background:linear-gradient(180deg,#c6e0d2,#a9c9bb);
+  box-shadow:0 3px 10px rgba(0,0,0,.2), inset 0 1px 0 rgba(255,255,255,.38);
+}
+.chip.quiet{background:transparent}
+.dip-btn{
+  padding:8px 18px; border-radius:999px;
+  border-color:rgba(180,210,195,.44); background:rgba(180,210,195,.12);
+  font-size:13px; letter-spacing:.05em;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07);
+  transition:transform .28s var(--spring), background .18s, border-color .18s, box-shadow .18s;
+}
+.dip-btn .dot{transition:box-shadow .18s, background .18s}
+.dip-btn.holding, .dip-btn:active{
+  background:rgba(180,210,195,.28); border-color:var(--celadon);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.1);
+}
+.dip-btn.holding .dot{background:#fff; box-shadow:0 0 0 4px rgba(180,210,195,.2); animation:dipPulse 1.1s ease-in-out infinite}
+@keyframes dipPulse{0%,100%{box-shadow:0 0 0 3px rgba(180,210,195,.16)}50%{box-shadow:0 0 0 6px rgba(180,210,195,.06)}}
+.dip-btn.full{border-color:var(--line); background:transparent}
+.dot-swatch{transition:transform .28s var(--spring), box-shadow .18s ease}
+.dot-color-hex{border-radius:10px; background:rgba(5,9,8,.25); font-family:var(--sans); letter-spacing:.05em}
+.btn{
+  padding:11px 24px; border-radius:999px;
+  font-family:var(--sans); font-size:14px; font-weight:600; letter-spacing:.06em;
+  transition:transform .28s var(--spring), background .18s, color .18s, border-color .18s, opacity .18s, box-shadow .18s;
+}
+.btn.primary{
+  min-width:138px; background:linear-gradient(180deg,#c8e1d4,#a9c9bb);
+  box-shadow:0 8px 22px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.42);
+}
+.btn.primary:hover:not(:disabled){background:linear-gradient(180deg,#d2e8dc,#b4d2c3)}
+.btn.ghost{border-color:var(--line); background:rgba(236,242,236,.03)}
+.btn.ghost:hover:not(:disabled){background:rgba(236,242,236,.06)}
+.hint{font-size:12px; color:var(--faint)}
+.craft-tags{gap:6px}
+.craft-tag{padding:3px 9px; border-radius:999px; font-size:11px}
+
+/* 窑火面板与弹层 */
+.kiln-panel{border-radius:var(--r-lg); border-color:var(--line); background:linear-gradient(180deg, rgba(236,242,236,.055), rgba(236,242,236,.018))}
+.kiln-relight{padding:5px 12px; border-radius:999px; font-family:var(--sans); transition:transform .28s var(--spring), border-color .18s, background .18s}
+.atlas-backdrop{background:rgba(5,9,8,.46); -webkit-backdrop-filter:blur(16px) saturate(.96); backdrop-filter:blur(16px) saturate(.96)}
+.atlas-panel{
+  border-radius:20px; border-color:rgba(236,242,236,.2);
+  background:linear-gradient(180deg, rgba(26,41,35,.78), rgba(12,22,19,.84));
+  -webkit-backdrop-filter:blur(26px) saturate(1.06); backdrop-filter:blur(26px) saturate(1.06);
+  box-shadow:0 36px 90px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.10);
+}
+.atlas-head{padding-bottom:14px}
+.atlas-head h2{font-size:24px; letter-spacing:.06em}
+.atlas-close{padding:7px 14px; border-radius:999px; transition:transform .28s var(--spring), color .18s, border-color .18s, background .18s}
+.atlas-close:hover{background:rgba(236,242,236,.06)}
+.species-card{border-radius:var(--r-md); transition:transform .28s var(--spring), border-color .18s, background .18s, color .18s}
+.species-card:hover{border-color:var(--line-strong); background:rgba(236,242,236,.045)}
+.atlas-card{border-radius:14px; background:rgba(236,242,236,.03)}
+.atlas-thumb{border-radius:10px}
+.atlas-cat-btn{padding:6px 13px; border-radius:999px; transition:transform .28s var(--spring), border-color .18s, background .18s, color .18s}
+.atlas-search{border-radius:12px; background:rgba(5,9,8,.3)}
+.atlas-clear{border-radius:999px; transition:transform .28s var(--spring), border-color .18s}
+.atlas-chip{border-radius:999px; transition:transform .28s var(--spring), border-color .18s, color .18s, background .18s}
+.atlas-more{border-radius:999px; transition:transform .28s var(--spring), border-color .18s, background .18s}
+.wallet{border-radius:14px; background:rgba(236,242,236,.03)}
+.mode-card{border-radius:14px; transition:transform .28s var(--spring), border-color .18s, background .18s, color .18s}
+.mode-card:hover{transform:translateY(-2px); border-color:var(--line-strong)}
+.mode-card.is-active{background:rgba(180,210,195,.1); box-shadow:inset 0 0 0 1px rgba(180,210,195,.24)}
+.craft-card{border-radius:14px; background:rgba(236,242,236,.03)}
+.craft-action{border-radius:999px; padding:7px 12px; transition:transform .28s var(--spring), border-color .18s, background .18s}
+.colophon{margin-top:36px; border-top-color:var(--line); font-size:11.5px; line-height:1.8}
+
+/* 按压反馈：压缩与回弹只发生在按钮/控件上，瓶身保持刚性 */
+.btn,.chip,.dip-btn,.atlas-open,.workshop-open,.step-btn,.mode-card,.craft-action,.atlas-cat-btn,.atlas-close,.atlas-more,.atlas-clear,.kiln-relight,.atlas-chip,.species-card,.dot-swatch{
+  -webkit-tap-highlight-color:transparent;
+}
+.is-pressing{
+  will-change:transform;
+}
+.btn.is-pressing:not(:disabled), .chip.is-pressing:not(:disabled), .dip-btn.is-pressing:not(:disabled),
+.atlas-open.is-pressing:not(:disabled), .workshop-open.is-pressing:not(:disabled),
+.craft-action.is-pressing:not(:disabled), .atlas-cat-btn.is-pressing:not(:disabled), .atlas-close.is-pressing:not(:disabled),
+.atlas-more.is-pressing:not(:disabled), .atlas-clear.is-pressing:not(:disabled), .kiln-relight.is-pressing:not(:disabled),
+.atlas-chip.is-pressing:not(:disabled){
+  transform:translateY(1px) scale(.955);
+  transition:transform .07s cubic-bezier(.2,.8,.2,1), background .12s ease, color .12s ease, border-color .12s ease, box-shadow .12s ease;
+}
+.step-btn.is-pressing:not(:disabled), .mode-card.is-pressing:not(:disabled), .species-card.is-pressing:not(:disabled){
+  transform:translateY(1px) scale(.98);
+  transition:transform .07s cubic-bezier(.2,.8,.2,1), background .12s ease, border-color .12s ease;
+}
+.dot-swatch.is-pressing:not(:disabled){transform:scale(.88)}
+.btn.primary.is-pressing:not(:disabled){
+  background:linear-gradient(180deg,#b9d5c6,#9cc2b0);
+  box-shadow:0 3px 10px rgba(0,0,0,.18), inset 0 2px 4px rgba(0,0,0,.16);
+}
+.chip.active.is-pressing:not(:disabled), .chip[aria-pressed="true"].is-pressing:not(:disabled){
+  background:linear-gradient(180deg,#b4d2c3,#9cc2b0);
+  box-shadow:0 1px 4px rgba(0,0,0,.16), inset 0 2px 3px rgba(0,0,0,.12);
+}
+
+@media (max-width:900px){
+  .page{padding:18px 15px 28px}
+  .masthead{gap:13px; padding-bottom:14px; margin-bottom:14px}
+  .seal{width:40px; padding:6px 0; border-radius:9px}
+  .eyebrow{font-size:9.5px; letter-spacing:.16em; margin-bottom:5px}
+  .masthead-copy{padding-right:116px}
+  .masthead h1{font-size:clamp(24px,6.4vw,34px); margin-bottom:5px; letter-spacing:-.01em}
+  .lede{font-size:13.2px; line-height:1.68}
+  .atlas-open{top:0; right:0; padding:7px 11px; font-size:12px; gap:5px}
+  .workshop-entry{margin-bottom:13px; padding:8px 9px 8px 11px; border-radius:14px}
+  .workshop-entry-main{font-size:11.5px; gap:5px 9px}
+  .workshop-open{padding:7px 11px; min-height:40px; font-size:12px}
+  .workspace{gap:14px; grid-template-columns:1fr; grid-template-areas:"stage" "steps" "note"}
+  .rail{display:contents}
+  .stage-col{grid-area:stage}
+  .steps{grid-area:steps}
+  .note{grid-area:note}
+  .steps{gap:3px; padding:4px; border:1px solid var(--line); border-radius:14px; background:rgba(236,242,236,.025)}
+  .step-btn{padding:7px 2px; min-height:52px; border-radius:10px; font-size:13.5px}
+  .step-btn.is-current{box-shadow:inset 0 0 0 1px rgba(180,210,195,.32); background:linear-gradient(180deg, rgba(180,210,195,.2), rgba(180,210,195,.08))}
+  .step-btn .num{width:22px; height:22px; border-radius:7px; font-size:11.5px}
+  .note{padding:16px 2px 0}
+  .note h2{font-size:18px}
+  .note p{font-size:14px; line-height:1.82}
+  .stage{border-radius:14px}
+  .hud{display:flex; flex-wrap:nowrap; align-items:center; gap:7px; padding:9px 10px; font-size:11.5px}
+  .hud-left,.hud-right{flex:0 1 auto; min-width:0; padding:5px 9px; white-space:normal; overflow:visible; text-overflow:clip; line-height:1.4}
+  .hud-left::before{display:inline-block; width:5px; height:5px; margin-right:5px; vertical-align:middle}
+  .stage-tip{bottom:11px; padding:6px 11px; font-size:11.5px; max-width:calc(100% - 24px); white-space:normal; overflow:visible; text-overflow:clip; width:max-content; text-align:center; line-height:1.45; border-radius:14px}
+  .tool-label{font-size:11px; letter-spacing:.12em; margin-bottom:1px}
+  .chip{padding:7px 14px; font-size:13.5px; min-height:44px}
+  .dip-btn{padding:8px 16px; min-height:44px; font-size:13.5px}
+  .btn.primary{min-height:46px}
+  .actionbar{gap:9px}
+  .hint{font-size:12.5px; line-height:1.6}
+  .atlas-panel{border-radius:18px}
+  .atlas-head h2{font-size:20px}
+  .atlas-close{min-height:40px}
+  .species-card{border-radius:12px}
+  .mode-card,.craft-card,.wallet{border-radius:13px}
+}
+
+/* ---------- v1.2.4：键盘快捷键与说明 ---------- */
+body.is-shortcut-open{overflow:hidden}
+.workshop-actions{display:flex; align-items:center; gap:8px; flex:0 0 auto; margin-left:12px}
+.shortcut-open{
+  -webkit-appearance:none; appearance:none;
+  display:inline-flex; align-items:center; gap:6px;
+  padding:7px 12px; border:1px solid var(--line); border-radius:999px;
+  background:rgba(236,242,236,.03); color:var(--dim);
+  font-family:inherit; font-size:12px; letter-spacing:.05em; line-height:1.4; cursor:pointer;
+  transition:transform .28s var(--spring), border-color .18s, background .18s, color .18s;
+}
+.shortcut-open:hover{border-color:var(--celadon); background:rgba(180,210,195,.1); color:var(--mist)}
+.shortcut-open:active{transform:scale(.96)}
+.shortcut-open kbd{
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:20px; height:20px; padding:0 6px; border-radius:6px;
+  border:1px solid rgba(236,242,236,.26); border-bottom-width:2px;
+  background:rgba(236,242,236,.07); color:var(--celadon);
+  font-family:var(--sans); font-size:11px; font-weight:700; line-height:1;
+}
+.keycap{
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:22px; height:22px; padding:0 6px; border-radius:6px;
+  border:1px solid rgba(236,242,236,.26); border-bottom-width:2px;
+  background:linear-gradient(180deg, rgba(236,242,236,.11), rgba(236,242,236,.035));
+  color:var(--mist); font-family:var(--sans); font-size:11px; font-weight:700;
+  line-height:1; letter-spacing:0; white-space:nowrap;
+}
+.keycap.wide{padding:0 9px}
+.shortcut-strip{
+  display:flex; align-items:center; flex-wrap:wrap; gap:6px 14px;
+  margin:0; padding:9px 13px; border:1px solid var(--line); border-radius:12px;
+  background:rgba(236,242,236,.02); color:var(--faint);
+  font-size:11.5px; line-height:1.6; letter-spacing:.02em;
+}
+.shortcut-strip b{color:var(--dim); font-weight:600; letter-spacing:.08em}
+.shortcut-strip > span{display:inline-flex; align-items:center; gap:4px; white-space:nowrap}
+.shortcut-strip .keycap{height:20px; min-width:20px; font-size:10.5px}
+.shortcut-panel{width:min(780px,100%)}
+.shortcut-body{padding-top:2px}
+.shortcut-list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px 12px; margin:0; padding:0; list-style:none}
+.shortcut-item{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  min-height:44px; padding:8px 11px; border:1px solid var(--line); border-radius:11px;
+  background:rgba(236,242,236,.025); color:var(--dim); font-size:12.5px; line-height:1.5;
+}
+.shortcut-keys{display:inline-flex; align-items:center; gap:5px; flex:0 0 auto}
+.shortcut-sep{color:var(--faint); font-size:10.5px}
+.shortcut-note{
+  margin:16px 0 0; padding:10px 12px;
+  border-left:2px solid rgba(180,210,195,.4); border-radius:0 8px 8px 0;
+  background:rgba(236,242,236,.03); color:var(--faint); font-size:11.5px; line-height:1.75;
+}
+.shortcut-note b{color:var(--dim); font-weight:400}
+@media (max-width:900px){
+  .workshop-actions{margin-left:0; gap:6px}
+  .shortcut-open{display:none}
+  .shortcut-strip{display:none}
+  .shortcut-list{grid-template-columns:1fr}
+  .shortcut-item{align-items:flex-start; flex-direction:column; gap:6px}
+}
+
+/* ---------- v1.2.4：图鉴分类图标与器形/工艺/品级/路线谱 ---------- */
+.atlas-cat-btn{display:inline-flex; align-items:center; justify-content:center; gap:6px}
+.atlas-cat-ico{display:inline-flex; align-items:center; justify-content:center; width:15px; height:15px; flex:0 0 auto; opacity:.72}
+.atlas-cat-ico svg{display:block; width:100%; height:100%}
+.atlas-cat-btn.is-active .atlas-cat-ico{opacity:1; color:var(--celadon)}
+.guide-grid{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:9px}
+.guide-card{
+  -webkit-appearance:none; appearance:none;
+  display:flex; flex-direction:column; align-items:flex-start; gap:4px;
+  padding:10px 10px 9px; border:1px solid var(--line); border-radius:3px;
+  background:rgba(233,239,233,.025); color:var(--dim); text-align:left;
+  font-family:inherit; cursor:pointer; min-height:44px;
+  transition:border-color .16s, background .16s, color .16s;
+}
+.guide-card:hover:not(:disabled){border-color:var(--line-strong); background:rgba(233,239,233,.045)}
+.guide-card.is-seen{color:var(--mist); background:rgba(169,201,187,.07)}
+.guide-card.is-active{border-color:var(--celadon); box-shadow:inset 0 0 0 1px rgba(169,201,187,.28)}
+.guide-card:disabled{opacity:.62; cursor:default}
+.guide-ico{display:block; width:46px; height:46px; margin-bottom:2px; color:var(--celadon); opacity:.42}
+.guide-card.is-seen .guide-ico{opacity:1}
+.guide-ico svg{display:block; width:100%; height:100%}
+.guide-ico-img{display:block; width:100%; height:100%; object-fit:cover; border-radius:12px}
+.guide-name{font-size:13.5px; font-weight:600; letter-spacing:.06em; line-height:1.4}
+.guide-meta{font-size:10.5px; color:var(--faint); letter-spacing:.06em}
+.guide-hint{font-size:11px; color:var(--faint); line-height:1.55}
+.guide-state{font-size:10.5px; color:var(--faint); letter-spacing:.08em}
+.guide-card.is-seen .guide-state{color:var(--celadon)}
+
+@media (max-width:900px){
+  .atlas-cats{display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px}
+  .atlas-cat-btn{width:100%; padding:6px 3px; gap:3px; font-size:11.5px; letter-spacing:.02em; white-space:nowrap}
+  .atlas-cat-btn + .atlas-cat-btn{margin-left:0}
+  .atlas-cat-ico{width:13px; height:13px}
+  .guide-grid{grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px}
+  .guide-card{padding:9px; min-height:44px}
+  .guide-ico{width:38px; height:38px}
+}
+
+/* 移动端性能：去掉大面积实时毛玻璃，改用高不透明度实色底，避免滚动掉帧 */
+.chips.is-locked{opacity:.45; pointer-events:none}
+#duociHint{flex:1 0 100%; margin-top:2px}
+@media (max-width:900px), (pointer:coarse){
+  .hud-left,.hud-right,.stage-tip,.atlas-backdrop{
+    -webkit-backdrop-filter:none !important; backdrop-filter:none !important;
+  }
+  .hud-left,.hud-right{background:rgba(9,15,13,.88)}
+  .stage-tip{background:rgba(9,15,13,.92)}
+  .atlas-backdrop{background:rgba(5,9,8,.92)}
+}
+
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{
+    animation-duration:.001ms !important;
+    animation-iteration-count:1 !important;
+    transition-duration:.001ms !important;
+    scroll-behavior:auto !important;
+  }
+  .is-pressing{transform:none !important}
+  .dip-btn.holding .dot{animation:none !important}
+}
+
+/* ---------- v1.2.5：布局分层、可折叠说明与图鉴筛选吸顶 ---------- */
+.masthead > .atlas-open{margin-left:auto}
+.masthead-copy{flex:1 1 auto}
+.note{
+  padding:16px 14px 14px; border:1px solid var(--line); border-radius:var(--r-lg);
+  background:rgba(236,242,236,.025);
+}
+.note-head{display:flex; align-items:flex-start; justify-content:space-between; gap:10px}
+.note-head h2{margin:0; flex:1; font-size:18px; line-height:1.4}
+.note-toggle{
+  appearance:none; flex:0 0 auto; min-height:36px; min-width:58px; padding:5px 12px;
+  border:1px solid var(--line); border-radius:999px; background:transparent;
+  color:var(--dim); font-family:inherit; font-size:12px; letter-spacing:.06em; cursor:pointer;
+  transition:border-color .18s, color .18s, background .18s;
+}
+.note-toggle:hover{border-color:var(--celadon); color:var(--mist); background:rgba(180,210,195,.08)}
+.note-body{padding-top:10px}
+.note.is-collapsed{padding-bottom:12px}
+.note.is-collapsed .note-body{display:none}
+.note p{max-width:none}
+.note .src{max-width:none}
+
+.atlas-sticky{
+  position:sticky; top:-1px; z-index:6;
+  margin:0 calc(-1 * clamp(16px,3vw,30px)); padding:2px clamp(16px,3vw,30px) 6px;
+  background:linear-gradient(180deg,#1b2824 94%,rgba(27,40,36,0));
+}
+.atlas-sticky .atlas-tools{margin-bottom:0}
+.atlas-sticky .atlas-chips{margin-bottom:0}
+.atlas-rule-box{margin:16px 0 0; padding-top:12px; border-top:1px solid var(--line)}
+.atlas-rule-box summary{
+  display:flex; align-items:center; gap:8px; min-height:36px; cursor:pointer;
+  color:var(--dim); font-size:12.5px; letter-spacing:.04em; list-style-position:inside;
+}
+.atlas-rule-box summary span{color:var(--faint); font-size:11.5px}
+.atlas-rule-box[open] summary{color:var(--mist)}
+.atlas-rule-box .atlas-rule{margin:4px 0 0; padding-top:0; border-top:0}
+.collection-list{max-height:min(44vh,430px); overflow:auto; padding-right:2px}
+
+@media (max-width:900px){
+  .page{padding:14px 12px calc(18px + env(safe-area-inset-bottom))}
+  .masthead{gap:10px; align-items:center; padding-bottom:10px; margin-bottom:10px}
+  .seal{width:34px; padding:5px 0; border-radius:8px; font-size:13px}
+  .eyebrow,.lede{display:none}
+  .masthead-copy{padding-right:108px}
+  .masthead h1{font-size:clamp(22px,6.2vw,28px); margin-bottom:0}
+  .masthead > .atlas-open{position:absolute; top:50%; right:0; margin:-22px 0 0; min-height:44px; padding:8px 12px; font-size:12.5px}
+  .workshop-entry{flex-wrap:nowrap; align-items:center; gap:8px; margin-bottom:10px; padding:8px 10px; border-radius:14px}
+  .workshop-entry-main{flex:1 1 auto; min-width:0; font-size:11.5px; gap:2px 8px}
+  .workshop-actions{margin-left:auto; gap:6px}
+  .workshop-open{min-height:44px; padding:8px 12px}
+  .workspace{grid-template-columns:1fr; grid-template-areas:"steps" "stage" "note"; gap:10px}
+  .rail{display:contents}
+  .steps{grid-area:steps}
+  .stage-col{grid-area:stage; gap:10px}
+  .note{grid-area:note}
+  .steps{padding:4px; gap:4px; border-radius:14px}
+  .step-btn{min-height:48px; padding:7px 2px}
+  .stage{height:min(44vh,360px); min-height:300px}
+  .tools{gap:10px}
+  .chips{gap:8px}
+  .actionbar{
+    position:sticky; bottom:0; z-index:35;
+    flex-wrap:wrap; gap:8px 10px; margin:0 -2px;
+    padding:10px 2px calc(10px + env(safe-area-inset-bottom));
+    background:linear-gradient(180deg, rgba(12,20,18,.82), rgba(12,20,18,.97) 38%);
+    -webkit-backdrop-filter:none; backdrop-filter:none;
+  }
+  .actionbar .hint{order:-1; flex-basis:100%}
+  .actionbar .btn.primary{flex:1 1 120px; min-height:48px}
+  .actionbar .btn.ghost{min-height:44px}
+  .note{margin-top:0; padding:12px; border-radius:14px}
+  .note-head h2{font-size:16px}
+  .note-toggle{min-height:44px; min-width:64px; font-size:12.5px}
+  .note-body{padding-top:8px}
+  .note p{font-size:13.5px; line-height:1.78}
+  .note .src{font-size:11.5px; line-height:1.7}
+
+  .atlas-modal{padding:8px}
+  .atlas-panel{max-height:92vh; padding:12px 12px 16px}
+  .atlas-sticky{top:-1px; margin:0 -12px; padding:10px 12px 6px; background:rgba(21,35,30,.88); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px)}
+  .atlas-head{gap:10px; padding-bottom:10px}
+  .atlas-head h2{font-size:19px}
+  .atlas-head p{display:none}
+  .atlas-close{min-height:44px; padding:8px 14px}
+  .atlas-progress{margin:10px 0 0; font-size:12px}
+  .atlas-tools{margin-top:10px; flex-wrap:wrap; gap:6px}
+  .atlas-tools > *{margin:0 0 6px 0}
+  .atlas-cats{
+    display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px;
+    flex:0 0 100%; width:100%; overflow:visible;
+  }
+  .atlas-cat-btn{width:100%; min-height:44px; padding:8px 6px; gap:5px; font-size:12.5px; white-space:nowrap}
+  .atlas-cat-btn + .atlas-cat-btn{margin-left:0}
+  .atlas-search-wrap{flex:1 1 140px; min-width:0; margin-right:0}
+  .atlas-search{min-height:44px; font-size:14px}
+  .atlas-clear{min-height:44px; padding:8px 12px}
+  .atlas-chip{min-height:44px; padding:8px 12px}
+  .atlas-guide-title, .atlas-section-title{margin-top:14px}
+  .atlas-rule-box summary{min-height:44px}
+  .collection-list{max-height:40vh; overflow:auto}
+}
+
+/* ---------- v1.2.6：主界面视觉统一 · 图鉴「全部 / 我的藏品」 ---------- */
+:root{
+  --panel-grad:linear-gradient(180deg, rgba(27,40,36,.94), rgba(15,24,21,.97));
+  --panel-line:rgba(236,242,236,.15);
+  --panel-shadow:0 18px 46px rgba(0,0,0,.24), inset 0 1px 0 rgba(255,255,255,.055);
+}
+.steps,.note,.workshop-entry,.console,.shortcut-strip{
+  border:1px solid var(--panel-line);
+  background:var(--panel-grad);
+  box-shadow:var(--panel-shadow);
+}
+.workshop-entry{border-radius:16px; padding:9px 10px 9px 13px; margin-bottom:14px}
+.coin-mark{
+  border:1px solid rgba(180,210,195,.55);
+  background:radial-gradient(circle at 34% 30%, #d3e8dd, #86ab9b 62%, #4f6f63);
+  color:#0c1714;
+  box-shadow:inset 0 0 0 2px rgba(12,23,20,.14);
+}
+.steps{border-radius:18px; padding:7px; gap:3px}
+.note{border-radius:18px; padding:16px 15px 14px}
+.note .src{background:rgba(5,9,8,.24); border-radius:0 10px 10px 0}
+.note-toggle{min-height:34px; padding:4px 12px; background:rgba(236,242,236,.03)}
+.console{
+  display:flex; flex-direction:column; gap:13px;
+  padding:14px 14px 12px; border-radius:18px; min-width:0;
+}
+.console .tools{min-height:0; gap:11px}
+.console .craft-tags{margin:0}
+.tool-label{color:var(--dim); font-weight:600; letter-spacing:.12em}
+.chip{border-color:rgba(236,242,236,.16); background:rgba(236,242,236,.04); color:#d3dfd8}
+.chip:not(.active):not([aria-pressed="true"]):hover{background:rgba(236,242,236,.08)}
+.chip.quiet{background:transparent; color:var(--faint)}
+.console .actionbar{
+  margin:0; padding:13px 0 0; border-top:1px solid var(--line);
+  background:transparent; min-height:0;
+}
+.hint{color:var(--dim)}
+.shortcut-strip{border-radius:14px; background:rgba(176,203,190,.055); box-shadow:none; color:var(--dim)}
+.shortcut-strip b{color:var(--mist)}
+.shortcut-strip .keycap{background:rgba(5,9,8,.26)}
+.kiln-panel{border-color:var(--line); background:rgba(5,9,8,.22); border-radius:14px}
+.atlas-open,.workshop-open,.shortcut-open{background:rgba(180,210,195,.09); border-color:rgba(180,210,195,.34)}
+
+.atlas-section-title .atlas-section-name{font-size:14px; font-weight:600; letter-spacing:.1em; color:var(--mist)}
+.atlas-all-sections{display:flex; flex-direction:column; gap:18px; margin-top:2px}
+.atlas-all-sections .atlas-section-title{margin:0 0 9px}
+.atlas-tab-badge{
+  min-width:17px; height:17px; padding:0 5px; border-radius:999px;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:rgba(180,210,195,.16); color:var(--celadon);
+  font-size:10px; line-height:1; font-variant-numeric:tabular-nums;
+}
+.atlas-cat-btn.is-active .atlas-tab-badge{background:rgba(12,21,18,.16); color:var(--celadon-ink)}
+.atlas-panel.is-mine .collection-list{max-height:none; overflow:visible; padding-right:0}
+.atlas-panel.is-mine .atlas-section-title{margin-top:16px}
+
+@media (min-width:901px){
+  .atlas-cat-btn{padding:6px 10px}
+  .atlas-cat-btn + .atlas-cat-btn{margin-left:4px}
+  .atlas-tab-badge{min-width:16px; padding:0 4px}
+  .atlas-tools > .atlas-search-wrap{flex:0 1 230px}
+  .step-btn{padding:9px 10px; border-radius:12px; opacity:1}
+  .step-btn:disabled{opacity:1; color:rgba(196,211,202,.52)}
+  .step-btn:disabled .num{color:rgba(196,211,202,.5); border-color:rgba(236,242,236,.13); background:rgba(236,242,236,.015)}
+  .step-btn.is-done:disabled{color:rgba(196,211,202,.78)}
+  .step-btn:not(:disabled):not(.is-current):hover{background:rgba(236,242,236,.055)}
+  .step-btn.is-current{color:var(--mist); background:linear-gradient(90deg, rgba(180,210,195,.2), rgba(180,210,195,.055)); box-shadow:inset 0 0 0 1px rgba(180,210,195,.36)}
+  .step-btn.is-current .status{
+    padding:2px 9px; border:1px solid rgba(180,210,195,.32); border-radius:999px;
+    background:rgba(180,210,195,.08); color:var(--celadon); font-size:11px; letter-spacing:.06em;
+  }
+}
+@media (max-width:900px){
+  .workshop-entry{border-radius:14px; padding:8px 10px}
+  .steps{border-radius:14px; background:var(--panel-grad)}
+  .step-btn:disabled{opacity:1; color:rgba(196,211,202,.62)}
+  .step-btn:disabled .num{color:rgba(196,211,202,.6); border-color:rgba(236,242,236,.16)}
+  .step-btn.is-done:disabled{color:rgba(196,211,202,.82)}
+  .step-btn.is-current{opacity:1; color:var(--mist)}
+  .note{border-radius:14px}
+  .note-toggle{min-height:44px}
+  .console{border-radius:16px; padding:12px 12px 10px; gap:11px}
+  .console .actionbar{
+    /* v1.3.5：不再吸底悬浮。短屏首屏时 sticky bottom 会把操作栏提前拉到视口底部，盖住“参照器形”等上方控件；改为常规文档流，滚到控制台底部即可看到。 */
+    position:static; z-index:auto;
+    margin:0 -12px -10px; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    border-top:1px solid var(--line);
+    background:linear-gradient(180deg, rgba(20,32,29,.97), rgba(12,20,18,.99) 38%);
+  }
+  .console .actionbar .hint{order:-1; flex-basis:100%}
+  .console .actionbar .btn.primary{flex:1 1 120px; min-height:48px}
+  .console .actionbar .btn.ghost{min-height:44px}
+  .kiln-panel{border-radius:13px}
+  .atlas-cats{grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px}
+  .atlas-cat-btn{padding:8px 2px; gap:4px; font-size:12px}
+  .atlas-tab-badge{display:none}
+  .atlas-all-sections{gap:14px}
+  .atlas-all-sections .atlas-section-title{margin:0 0 8px}
+  .atlas-panel.is-mine .collection-list{max-height:none}
+}
+
+/* ---------- v1.2.7：P1 路线与步骤图标 ---------- */
+.step-btn .num.step-ico{
+  width:36px; height:36px; padding:0; border:0; border-radius:10px;
+  background:transparent; color:inherit; overflow:hidden;
+  box-shadow:0 3px 9px rgba(0,0,0,.22);
+}
+.step-btn .num.step-ico img{display:block; width:100%; height:100%; object-fit:cover; border-radius:10px}
+.step-btn:disabled .step-ico{opacity:.48; filter:saturate(.5) brightness(.85); box-shadow:none}
+.step-btn.is-done .step-ico{opacity:.9; filter:none}
+.step-btn.is-current .step-ico{opacity:1; filter:none; box-shadow:0 0 0 1px rgba(180,210,195,.55), 0 4px 10px rgba(0,0,0,.28)}
+@media (min-width:901px){
+  .step-btn{grid-template-columns:36px 1fr auto}
+}
+@media (max-width:900px){
+  .step-btn .num.step-ico{width:34px; height:34px; border-radius:10px}
+  .step-btn .num.step-ico img{border-radius:10px}
+  .step-btn .step-ico{box-shadow:0 2px 6px rgba(0,0,0,.18)}
+  .step-btn:disabled .step-ico{opacity:.55}
+}
+
+/* ---------- v1.2.8：P2 可读性、触控反馈与间距 token ---------- */
+:root{
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:24px;
+  --locked-text:#a9bbb2;
+  --done-text:#c6d5cc;
+}
+button, [role="tab"]{touch-action:manipulation}
+.console{gap:var(--sp-3); padding:var(--sp-3) var(--sp-3) calc(var(--sp-3) - 2px)}
+.console .tools{gap:var(--sp-2)}
+.console .actionbar{padding-top:var(--sp-3)}
+.chips{gap:var(--sp-2)}
+.toolrow{gap:var(--sp-2)}
+.atlas-tools{gap:var(--sp-2)}
+.atlas-tools > *{margin:0 var(--sp-2) var(--sp-2) 0}
+.atlas-all-sections{gap:var(--sp-4)}
+.guide-grid{gap:var(--sp-2)}
+
+/* 锁定步骤：保留层级但不再压暗到难读（非活动文本 ≥3:1，目标 ≥4.5:1） */
+.step-btn:disabled{color:var(--locked-text)}
+.step-btn:disabled .num{color:var(--locked-text); border-color:rgba(236,242,236,.22)}
+.step-btn.is-done:disabled{color:var(--done-text)}
+.step-btn:disabled .step-ico{opacity:.7; filter:saturate(.62) brightness(.9)}
+.step-btn.is-done .step-ico{opacity:.92; filter:none}
+
+/* 图鉴未集/禁用卡：整体不再二次压暗；图标保留轮廓 */
+.guide-card:disabled{opacity:.78}
+.guide-card:not(.is-seen) .guide-ico{opacity:.5}
+.guide-card:disabled .guide-ico{opacity:.62}
+.craft-action:disabled{opacity:.7}
+.chips.is-locked{opacity:.62}
+
+@media (max-width:900px){
+  .console{gap:var(--sp-3); padding:var(--sp-3) var(--sp-3) calc(var(--sp-3) - 2px)}
+  .console .actionbar{padding:10px var(--sp-3) calc(10px + env(safe-area-inset-bottom))}
+  .atlas-tools > *{margin:0 0 var(--sp-2) 0}
+  .guide-card:disabled{opacity:.8}
+}
+@media (prefers-reduced-motion: reduce){
+  *, *::before, *::after{transition-duration:.01ms !important; animation-duration:.01ms !important; scroll-behavior:auto !important}
+}
+/* v1.2.9 小红书小工具顶部安全区：只在容器注入 has-window-info 时生效 */
+.has-window-info .page{padding-top:var(--content-top,100px)}
+.has-window-info .atlas-modal{padding-top:var(--content-top,100px)}
+.has-window-info .atlas-panel{max-height:calc(100vh - var(--content-top,100px) - var(--content-bottom,0px) - 16px)}
+.has-window-info .console .actionbar{padding-bottom:calc(10px + var(--content-bottom,0px))}
+
+/* ---------- v1.3.0：游戏化工坊 HUD 与工坊面板 ---------- */
+.workshop-entry{
+  position:relative; display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:16px;
+  margin:0 0 18px; padding:10px 12px 10px 14px;
+  border:1px solid rgba(194,220,206,.22); border-radius:18px;
+  background:
+    radial-gradient(90% 160% at 12% 0%, rgba(186,220,201,.16), transparent 46%),
+    linear-gradient(180deg, rgba(35,52,45,.88), rgba(12,21,18,.94));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07), inset 0 0 0 1px rgba(5,9,8,.32), 0 12px 26px rgba(0,0,0,.26);
+  overflow:hidden;
+}
+.workshop-entry::before{content:""; position:absolute; left:0; top:14px; bottom:14px; width:2px; border-radius:2px; background:linear-gradient(180deg,var(--celadon),rgba(169,201,187,.1));}
+.workshop-entry::after{content:""; position:absolute; right:17%; top:-70%; width:260px; height:240%; background:linear-gradient(90deg,transparent,rgba(198,228,211,.06),transparent); transform:rotate(18deg); pointer-events:none;}
+.workshop-entry-main{display:flex; align-items:center; gap:10px; min-width:0; flex-wrap:nowrap; position:relative; z-index:1;}
+.workshop-entry .coin-mark{width:36px; height:36px; font-size:14px; border-color:rgba(230,190,112,.78); background:radial-gradient(circle at 34% 28%, #f0d09b, #b0793e 58%, #6b4628); box-shadow:inset 0 0 0 2px rgba(255,238,204,.28), inset 0 0 0 5px rgba(85,52,26,.22), 0 0 0 3px rgba(214,178,110,.08), 0 4px 10px rgba(0,0,0,.25);}
+.hud-brand{display:flex; flex-direction:column; min-width:0; line-height:1.2;}
+.workshop-entry-title{font-family:var(--serif); font-size:16px; font-weight:700; letter-spacing:.14em; color:#eef4ee; white-space:nowrap;}
+.hud-brand-sub{font-size:9.5px; letter-spacing:.18em; color:rgba(196,211,202,.62); white-space:nowrap; margin-top:2px;}
+.hud-resources{display:flex; align-items:center; justify-content:center; gap:8px; min-width:0; position:relative; z-index:1;}
+.hud-coin{display:inline-flex; align-items:baseline; gap:5px; padding:5px 11px 4px; border-radius:999px; border:1px solid rgba(224,186,113,.3); background:linear-gradient(180deg, rgba(224,186,113,.16), rgba(13,21,18,.22)); box-shadow:inset 0 1px 0 rgba(255,255,255,.08); white-space:nowrap;}
+.hud-coin-label{font-size:10px; letter-spacing:.1em; color:rgba(236,210,162,.75);}
+.hud-coin b{font-size:16px; line-height:1; color:#f5dfb4; font-variant-numeric:tabular-nums; font-weight:700;}
+.hud-route{display:inline-flex; align-items:center; gap:5px; padding:4px 10px 4px 5px; border-radius:999px; border:1px solid rgba(180,210,195,.2); background:rgba(180,210,195,.07); color:#d3dfd8; font-size:11.5px; letter-spacing:.02em; white-space:nowrap; min-width:0; width:auto;}
+.hud-route img{width:22px; height:22px; border-radius:50%; background:rgba(9,15,13,.38); border:1px solid rgba(180,210,195,.2); flex:0 0 auto;}
+#workshopScale{overflow:hidden; text-overflow:ellipsis;}
+.hud-pips{display:inline-flex; align-items:center; gap:3px; padding:0 2px;}
+.hud-pips i{width:5px; height:12px; border-radius:2px; background:rgba(196,211,202,.16); box-shadow:inset 0 0 0 1px rgba(5,9,8,.2);}
+.hud-pips i.is-on{background:linear-gradient(180deg,#c5e1d2,#82ab98); box-shadow:0 0 7px rgba(169,201,187,.5);}
+.workshop-actions{position:relative; z-index:1; display:flex; align-items:center; gap:7px; flex:0 0 auto; margin-left:0;}
+.workshop-entry .shortcut-open{min-height:40px; padding:6px 10px; background:rgba(5,10,8,.26); border-color:rgba(196,211,202,.18); color:rgba(214,225,218,.76);}
+.workshop-entry .shortcut-open kbd{min-width:19px; height:19px; background:rgba(180,210,195,.09); border-color:rgba(180,210,195,.24); color:#c6ded2;}
+.workshop-entry .workshop-open{-webkit-appearance:none; appearance:none; font-family:inherit; min-height:40px; padding:8px 16px; border-radius:999px; border:1px solid rgba(226,192,132,.5); background:linear-gradient(180deg,#e6c48b,#b98b52); color:#22170b; font-weight:700; letter-spacing:.08em; box-shadow:inset 0 1px 0 rgba(255,255,255,.45), 0 4px 12px rgba(0,0,0,.25); transition:transform .28s var(--spring), filter .18s, box-shadow .18s;}
+.workshop-entry .workshop-open:hover{filter:brightness(1.06); border-color:rgba(240,212,164,.7); background:linear-gradient(180deg,#e6c48b,#b98b52); box-shadow:inset 0 1px 0 rgba(255,255,255,.5), 0 6px 18px rgba(0,0,0,.32);}
+.workshop-entry .workshop-open:active{transform:scale(.96);}
+
+.workshop-modal{padding:20px;}
+.workshop-modal .atlas-backdrop{background:radial-gradient(ellipse at 50% 38%, rgba(12,21,18,.74), rgba(3,6,5,.9)); -webkit-backdrop-filter:blur(5px); backdrop-filter:blur(5px);}
+.workshop-modal .workshop-panel{
+  position:relative; width:min(1140px,100%); max-height:88vh; padding:0; overflow:hidden;
+  display:flex; flex-direction:column;
+  border:1px solid rgba(200,226,212,.22); border-radius:22px;
+  background:
+    radial-gradient(120% 80% at 50% -12%, rgba(196,226,211,.12), transparent 50%),
+    linear-gradient(180deg,#1b2a25 0%,#121d19 54%,#0e1714 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.07), 0 34px 90px rgba(0,0,0,.62), 0 0 0 1px rgba(6,10,9,.6);
+}
+.workshop-modal .workshop-panel::before{content:""; position:absolute; inset:0; border-radius:inherit; pointer-events:none; background:linear-gradient(90deg, rgba(169,201,187,.04) 1px, transparent 1px), linear-gradient(0deg, rgba(169,201,187,.03) 1px, transparent 1px); background-size:44px 44px; opacity:.35;}
+.workshop-modal .workshop-panel::after{content:""; position:absolute; left:14%; right:14%; top:0; height:1px; background:linear-gradient(90deg,transparent, rgba(226,192,132,.62), transparent); pointer-events:none;}
+.workshop-modal .atlas-head{position:relative; z-index:1; padding:22px 28px 16px; border-bottom:1px solid rgba(196,211,202,.12); flex:0 0 auto; align-items:flex-start; background:linear-gradient(180deg, rgba(36,54,47,.65), rgba(18,29,25,0));}
+.workshop-heading .workshop-eyebrow{display:block; margin:0 0 6px; font-size:10px; letter-spacing:.3em; color:rgba(214,184,128,.72); max-width:none;}
+.workshop-heading h2{font-family:var(--serif); font-size:clamp(24px,3vw,32px); margin:0 0 6px; letter-spacing:.08em; color:#f0f5ef; line-height:1.25;}
+.workshop-heading .title-sep{color:var(--celadon); opacity:.7; margin:0 2px;}
+.workshop-heading p{max-width:72ch; color:rgba(196,211,202,.78); font-size:12.5px; line-height:1.7;}
+.workshop-modal .atlas-close{padding:8px 16px; min-height:40px; border-radius:999px; border-color:rgba(196,211,202,.2); background:rgba(8,14,11,.28); color:rgba(214,225,218,.8); font-size:12px;}
+.workshop-modal .atlas-close:hover{background:rgba(236,242,236,.08); border-color:rgba(196,211,202,.38);}
+.workshop-body{position:relative; z-index:1; overflow-y:auto; padding:16px 28px 26px; scrollbar-width:thin; scrollbar-color:rgba(169,201,187,.35) transparent; overscroll-behavior:contain;}
+.workshop-body::-webkit-scrollbar{width:8px;}
+.workshop-body::-webkit-scrollbar-thumb{background:rgba(169,201,187,.28); border-radius:999px;}
+
+.workshop-modal .wallet{display:grid; grid-template-columns:minmax(210px,.8fr) minmax(0,1.4fr); gap:14px; align-items:center; margin:0 0 4px; padding:14px 16px; border:1px solid rgba(196,211,202,.14); border-radius:16px; background:linear-gradient(135deg, rgba(37,55,48,.72), rgba(12,21,18,.5)); box-shadow:inset 0 1px 0 rgba(255,255,255,.05);}
+.workshop-modal .wallet-coin{gap:13px;}
+.workshop-modal .wallet-coin .coin-mark.big{width:52px; height:52px; font-size:20px; border-color:rgba(230,190,112,.78); background:radial-gradient(circle at 34% 28%, #f0d09b, #b0793e 58%, #6b4628); box-shadow:inset 0 0 0 2px rgba(255,238,204,.28), inset 0 0 0 6px rgba(85,52,26,.22), 0 0 0 4px rgba(214,178,110,.08);}
+.wallet-coin-copy{display:flex; flex-direction:column; gap:1px;}
+.wallet-coin-copy .wallet-label{font-size:10.5px; color:rgba(196,211,202,.62); letter-spacing:.16em;}
+.workshop-modal .wallet-coin b{font-size:34px; line-height:1.05; color:#f3ddb0; font-family:var(--serif); letter-spacing:.02em; font-variant-numeric:tabular-nums;}
+.wallet-hint{font-size:10px; color:rgba(196,211,202,.48); letter-spacing:.04em;}
+.workshop-modal .wallet-progress{min-width:0; flex:none; display:flex; flex-direction:column; justify-content:center; gap:7px;}
+.wallet-progress-head{display:flex; align-items:baseline; justify-content:space-between; gap:12px; font-size:12px; color:rgba(214,225,218,.8);}
+.wallet-progress-head b{font-size:15px; color:#cfe6da; font-variant-numeric:tabular-nums;}
+.wallet-pips{display:flex; gap:4px;}
+.wallet-pips i{flex:1; height:7px; border-radius:3px; background:rgba(196,211,202,.12); box-shadow:inset 0 0 0 1px rgba(5,9,8,.25);}
+.wallet-pips i.is-on{background:linear-gradient(90deg,#8bb7a2,#c8e5d6); box-shadow:0 0 10px rgba(169,201,187,.35);}
+.workshop-modal .wallet-progress .atlas-bar{height:2px; background:rgba(196,211,202,.08);}
+
+.workshop-sec{display:flex; align-items:center; flex-wrap:wrap; gap:6px 9px; margin:20px 0 11px;}
+.workshop-sec .sec-index{flex:0 0 auto; display:inline-flex; align-items:center; justify-content:center; width:26px; height:20px; border-radius:6px; border:1px solid rgba(214,184,128,.34); background:rgba(214,184,128,.08); color:#e2c188; font-size:9.5px; font-weight:700; letter-spacing:.06em; line-height:1;}
+.workshop-sec .sec-name{font-family:var(--serif); font-size:16px; font-weight:700; letter-spacing:.12em; color:#edf4ee;}
+.workshop-sec .sec-sub{font-size:11.5px; color:rgba(196,211,202,.58); letter-spacing:.01em; font-weight:400;}
+
+.workshop-modal .mode-grid{grid-template-columns:repeat(3,minmax(0,1fr)); gap:12px;}
+.workshop-modal .mode-card{position:relative; display:flex; align-items:flex-start; gap:12px; min-height:132px; padding:14px; border-radius:16px; border:1px solid rgba(196,211,202,.13); background:linear-gradient(160deg, rgba(39,57,50,.62), rgba(15,25,21,.52)); color:rgba(214,225,218,.78); text-align:left; overflow:hidden;}
+.workshop-modal .mode-card::before{content:""; position:absolute; inset:0; background:radial-gradient(120% 100% at 0% 0%, rgba(197,226,212,.09), transparent 52%); opacity:0; transition:opacity .2s; pointer-events:none;}
+.workshop-modal .mode-card:hover{transform:translateY(-2px); border-color:rgba(196,211,202,.3);}
+.workshop-modal .mode-card:hover::before{opacity:1;}
+.workshop-modal .mode-card.is-active{border-color:rgba(226,192,132,.58); background:linear-gradient(160deg, rgba(74,72,48,.52), rgba(22,34,28,.74)); box-shadow:inset 0 0 0 1px rgba(226,192,132,.2), 0 12px 26px rgba(0,0,0,.24);}
+.workshop-modal .mode-card.is-active::after{content:""; position:absolute; left:0; top:14px; bottom:14px; width:2px; border-radius:2px; background:linear-gradient(180deg,#f0d29e,#b98b52);}
+.mode-ico{flex:0 0 auto; width:54px; height:54px; border-radius:15px; display:flex; align-items:center; justify-content:center; border:1px solid rgba(196,211,202,.16); background:radial-gradient(circle at 32% 28%, rgba(60,86,75,.8), rgba(10,17,14,.72)); box-shadow:inset 0 1px 0 rgba(255,255,255,.08);}
+.mode-ico img{width:42px; height:42px; object-fit:contain; display:block;}
+.mode-card.is-active .mode-ico{border-color:rgba(226,192,132,.45); background:radial-gradient(circle at 32% 28%, rgba(114,95,54,.72), rgba(18,22,16,.75));}
+.mode-body{display:flex; flex-direction:column; flex:1; min-width:0; gap:3px;}
+.workshop-modal .mode-card h3{margin:0 0 2px; display:flex; align-items:baseline; flex-wrap:wrap; gap:5px 8px; font-size:17px; font-weight:700; letter-spacing:.06em; color:#f0f5ef; font-family:var(--serif);}
+.workshop-modal .mode-meta{font-size:10px; padding:2px 7px; border-radius:999px; border:1px solid rgba(196,211,202,.2); background:rgba(196,211,202,.07); color:#bfd6c9; font-weight:400; letter-spacing:.05em; font-family:var(--sans);}
+.workshop-modal .mode-card.is-active .mode-meta{border-color:rgba(226,192,132,.36); color:#edcf9e; background:rgba(226,192,132,.08);}
+.workshop-modal .mode-card p{margin:0; font-size:11.5px; line-height:1.62; color:rgba(196,211,202,.7);}
+.workshop-modal .mode-state{margin-top:auto; padding-top:6px; font-size:10.5px; letter-spacing:.08em; color:rgba(196,211,202,.5);}
+.workshop-modal .mode-card.is-active .mode-state{color:#efd09f; font-weight:600;}
+
+.workshop-modal .craft-grid{grid-template-columns:repeat(4,minmax(0,1fr)); gap:11px;}
+.workshop-modal .craft-card{display:grid; grid-template-columns:52px minmax(0,1fr); grid-template-areas:"ico head" "ico desc" "act act"; column-gap:11px; row-gap:5px; padding:13px; border-radius:16px; border:1px solid rgba(196,211,202,.12); background:linear-gradient(165deg, rgba(36,53,46,.54), rgba(12,21,18,.5)); color:rgba(214,225,218,.8); position:relative; overflow:hidden; transition:border-color .18s, background .18s, box-shadow .18s;}
+/* 未解锁且铜币不足：整体压暗、价格与按钮都偏灰 */
+.workshop-modal .craft-card.is-locked{border-color:rgba(196,211,202,.09); background:linear-gradient(165deg, rgba(27,40,35,.52), rgba(9,16,13,.54));}
+.workshop-modal .craft-card.is-locked .craft-name{color:rgba(220,230,224,.64);}
+.workshop-modal .craft-card.is-locked .craft-ico{border-color:rgba(196,211,202,.08); background:radial-gradient(circle at 32% 26%, rgba(32,44,39,.5), rgba(7,12,10,.55));}
+.workshop-modal .craft-card.is-locked .craft-ico img{opacity:.4; filter:saturate(.28) brightness(.82);}
+.workshop-modal .craft-card.is-locked .craft-desc{color:rgba(196,211,202,.44);}
+.workshop-modal .craft-card.is-locked .craft-price{color:rgba(196,211,202,.46);}
+/* 未解锁但铜币足够：金色描边与“可解锁”价格标记 */
+.workshop-modal .craft-card.is-affordable{border-color:rgba(226,192,132,.46); background:linear-gradient(165deg, rgba(62,54,33,.55), rgba(14,22,18,.55)); box-shadow:inset 0 1px 0 rgba(240,214,160,.1);}
+.workshop-modal .craft-card.is-affordable .craft-ico{border-color:rgba(226,192,132,.22);}
+.workshop-modal .craft-card.is-affordable .craft-price{color:#f0cf95;}
+/* 已解锁：青绿描边；使用中再加一圈高亮 */
+.workshop-modal .craft-card.is-unlocked{border-color:rgba(169,201,187,.38); background:linear-gradient(165deg, rgba(43,67,56,.64), rgba(14,25,21,.58));}
+.workshop-modal .craft-card.is-selected{border-color:rgba(183,218,200,.72); box-shadow:inset 0 0 0 1px rgba(183,218,200,.42), 0 0 0 1px rgba(169,201,187,.1);}
+.workshop-modal .craft-card.is-selected .craft-price{color:#dff0e6; font-weight:600;}
+.craft-ico{grid-area:ico; width:52px; height:52px; border-radius:14px; display:flex; align-items:center; justify-content:center; border:1px solid rgba(196,211,202,.15); background:radial-gradient(circle at 32% 26%, rgba(61,87,75,.72), rgba(8,14,12,.66));}
+.craft-ico img{width:42px; height:42px; object-fit:contain; display:block;}
+.craft-card.is-locked .craft-ico{border-color:rgba(196,211,202,.09); background:radial-gradient(circle at 32% 26%, rgba(41,56,50,.55), rgba(8,13,11,.55));}
+.craft-card.is-locked .craft-ico img{opacity:.55; filter:saturate(.4) brightness(.85);}
+.workshop-modal .craft-head{grid-area:head; display:flex; align-items:center; flex-wrap:wrap; gap:4px 6px; align-content:center;}
+.workshop-modal .craft-name{font-size:14px; font-weight:700; letter-spacing:.04em; color:#e9f1eb;}
+.workshop-modal .craft-tier{font-size:9.5px; padding:2px 6px; border:1px solid rgba(196,211,202,.2); border-radius:999px; color:rgba(196,211,202,.7); background:rgba(196,211,202,.05); letter-spacing:.04em; white-space:nowrap;}
+.workshop-modal .craft-card[data-tier="进阶"] .craft-tier{border-color:rgba(226,192,132,.4); color:#e8c891; background:rgba(226,192,132,.07);}
+.workshop-modal .craft-card[data-tier="复杂"] .craft-tier{border-color:rgba(196,172,232,.42); color:#d6c4ef; background:rgba(196,172,232,.08);}
+.workshop-modal .craft-price{margin-left:auto; font-size:11px; color:#e7c590; font-variant-numeric:tabular-nums; white-space:nowrap;}
+.workshop-modal .craft-card.is-unlocked .craft-price{color:#b7d8c6;}
+.workshop-modal .craft-desc{grid-area:desc; margin:0; font-size:10.8px; line-height:1.58; color:rgba(196,211,202,.62); display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden;}
+.workshop-modal .craft-card.is-unlocked .craft-desc{color:rgba(205,220,212,.74);}
+.workshop-modal .craft-action{grid-area:act; width:100%; margin-top:5px; min-height:38px; padding:8px 10px; border-radius:11px; border:1px solid rgba(196,211,202,.17); background:rgba(7,13,10,.28); color:rgba(214,225,218,.82); font-size:11.5px; letter-spacing:.04em; font-weight:600; transition:transform .28s var(--spring), border-color .18s, background .18s, color .18s, filter .18s, box-shadow .18s;}
+.workshop-modal .craft-action:not(:disabled):hover{border-color:rgba(214,231,220,.52); background:rgba(196,211,202,.16); color:#ffffff; box-shadow:0 0 0 1px rgba(214,231,220,.14), 0 0 16px rgba(196,211,202,.24); filter:brightness(1.1); transform:translateY(-1px);}
+.workshop-modal .craft-card.is-affordable .craft-action{border-color:rgba(226,192,132,.42); background:rgba(226,192,132,.11); color:#f2d8a7;}
+.workshop-modal .craft-card.is-affordable .craft-action:not(:disabled):hover{border-color:rgba(244,214,160,.82); background:rgba(226,192,132,.24); color:#fff0d2; box-shadow:0 0 0 1px rgba(244,214,160,.18), 0 0 18px rgba(226,192,132,.32); filter:brightness(1.1);}
+.workshop-modal .craft-card.is-unlocked .craft-action{border-color:rgba(169,201,187,.28); background:rgba(169,201,187,.07); color:#cfe5d8;}
+.workshop-modal .craft-card.is-unlocked .craft-action:not(:disabled):hover{border-color:rgba(190,226,208,.68); background:rgba(169,201,187,.2); color:#f2fff8; box-shadow:0 0 0 1px rgba(190,226,208,.16), 0 0 18px rgba(169,201,187,.28); filter:brightness(1.1);}
+.workshop-modal .craft-action.is-on{border-color:rgba(169,201,187,.62); background:linear-gradient(180deg, rgba(169,201,187,.26), rgba(169,201,187,.1)); color:#e6f5ec;}
+.workshop-modal .craft-card.is-unlocked .craft-action.is-on:not(:disabled):hover{border-color:rgba(196,236,216,.88); background:linear-gradient(180deg, rgba(169,201,187,.38), rgba(169,201,187,.17)); color:#ffffff; box-shadow:0 0 0 1px rgba(196,236,216,.22), 0 0 20px rgba(169,201,187,.36); filter:brightness(1.1);}
+.workshop-modal .craft-action:disabled{opacity:1; border-style:dashed; border-color:rgba(196,211,202,.14); background:rgba(5,9,8,.22); color:rgba(196,211,202,.56);}
+.workshop-rules{margin-top:16px; padding-top:0; border-top-color:rgba(196,211,202,.1);}
+.workshop-rules summary{padding-top:8px; color:rgba(196,211,202,.64); font-size:11.5px;}
+.workshop-rules summary span{color:rgba(196,211,202,.42);}
+.workshop-rules .atlas-rule{font-size:11px; color:rgba(196,211,202,.56); line-height:1.75;}
+
+@media (max-width:900px){
+  .workshop-entry{grid-template-columns:minmax(0,1fr) auto; gap:7px 8px; padding:9px 10px 9px 12px; border-radius:15px; margin-bottom:12px;}
+  .workshop-entry-main{grid-column:1; grid-row:1; gap:8px;}
+  .hud-brand-sub{display:none;}
+  .workshop-entry-title{font-size:14px; letter-spacing:.1em;}
+  .workshop-entry .coin-mark{width:31px; height:31px; font-size:12px;}
+  .workshop-actions{grid-column:2; grid-row:1; gap:6px;}
+  .workshop-entry .shortcut-open{width:44px; height:44px; min-height:44px; padding:0; gap:0; font-size:0; justify-content:center;}
+  .workshop-entry .shortcut-open kbd{font-size:11px; min-width:18px; height:18px; padding:0; border:0; background:none;}
+  .workshop-entry .workshop-open{min-height:44px; padding:8px 13px; font-size:11.5px;}
+  .hud-resources{grid-column:1/-1; grid-row:2; justify-content:flex-start; flex-wrap:nowrap; gap:6px; overflow:hidden;}
+  .hud-coin{padding:4px 9px; flex:0 0 auto;}
+  .hud-coin b{font-size:14px;}
+  .hud-coin-label{font-size:9.5px;}
+  .hud-route{padding:3px 8px 3px 4px; font-size:10.5px; flex:1 1 auto; overflow:hidden;}
+  .hud-route img{width:20px; height:20px;}
+  .hud-pips{margin-left:auto; flex:0 0 auto; gap:2px;}
+  .hud-pips i{width:4px; height:10px;}
+
+  .workshop-modal{padding:8px;}
+  .workshop-modal .workshop-panel{max-height:calc(100vh - 16px); border-radius:18px;}
+  .workshop-modal .atlas-head{padding:15px 14px 11px;}
+  .workshop-heading .workshop-eyebrow{font-size:9px; margin-bottom:4px; letter-spacing:.24em;}
+  .workshop-heading h2{font-size:21px; letter-spacing:.05em;}
+  .workshop-modal .atlas-close{min-height:44px; padding:8px 14px;}
+  .workshop-body{padding:12px 14px 20px;}
+  .workshop-modal .wallet{grid-template-columns:1fr; gap:11px; padding:12px;}
+  .workshop-modal .wallet-coin .coin-mark.big{width:44px; height:44px; font-size:17px;}
+  .workshop-modal .wallet-coin b{font-size:28px;}
+  .wallet-hint{font-size:9.5px;}
+  .workshop-sec{margin:16px 0 9px;}
+  .workshop-sec .sec-name{font-size:15px;}
+  .workshop-sec .sec-sub{flex:1 1 100%; order:3; font-size:10.5px; line-height:1.5;}
+  .workshop-modal .mode-grid{grid-template-columns:1fr; gap:9px;}
+  .workshop-modal .mode-card{min-height:0; padding:12px; gap:10px;}
+  .mode-ico{width:46px; height:46px; border-radius:12px;}
+  .mode-ico img{width:36px; height:36px;}
+  .workshop-modal .mode-card h3{font-size:15.5px;}
+  .workshop-modal .mode-card p{font-size:11px;}
+  .workshop-modal .craft-grid{grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;}
+  .workshop-modal .craft-card{grid-template-columns:1fr; grid-template-areas:"ico head" "desc desc" "act act"; padding:11px; column-gap:8px; row-gap:6px;}
+  .craft-ico{width:44px; height:44px; border-radius:12px;}
+  .craft-ico img{width:36px; height:36px;}
+  .workshop-modal .craft-name{font-size:13px;}
+  .workshop-modal .craft-price{font-size:10.5px;}
+  .workshop-modal .craft-tier{font-size:9px; padding:1px 5px;}
+  .workshop-modal .craft-desc{font-size:10.5px; line-height:1.55; -webkit-line-clamp:3;}
+  .workshop-modal .craft-action{min-height:44px; font-size:11px; margin-top:2px;}
+  .workshop-rules summary{min-height:44px;}
+}
+@media (max-width:379px){
+  .workshop-modal .craft-grid{grid-template-columns:1fr;}
+  .workshop-modal .craft-card{grid-template-columns:52px minmax(0,1fr); grid-template-areas:"ico head" "ico desc" "act act";}
+}
+.has-window-info .workshop-modal .workshop-panel{max-height:calc(100vh - var(--content-top,100px) - var(--content-bottom,0px) - 16px)}
+
+/* ===== P3-A 工坊抽屉：只覆盖工坊弹层样式 ===== */
+.workshop-modal{align-items:stretch; justify-content:flex-end; padding:0;}
+.workshop-modal .atlas-backdrop{background:linear-gradient(90deg, rgba(5,9,8,.38), rgba(5,9,8,.58)); -webkit-backdrop-filter:blur(6px); backdrop-filter:blur(6px);}
+.workshop-modal .workshop-panel{width:min(560px,100%); height:100vh; max-height:100vh; border-radius:20px 0 0 20px; border-right:0; background:linear-gradient(180deg, rgba(24,39,33,.86), rgba(10,18,15,.92)); -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); box-shadow:-28px 0 70px rgba(0,0,0,.5), inset 1px 0 0 rgba(255,255,255,.07), inset 0 1px 0 rgba(255,255,255,.06); animation:p3aDrawerIn .24s cubic-bezier(.2,.8,.2,1);}
+.workshop-modal .workshop-panel::before{display:none;}
+.workshop-modal .workshop-panel::after{left:10%; right:10%;}
+.workshop-modal .atlas-head{padding:18px 22px 12px; border-bottom-color:rgba(196,211,202,.12); background:linear-gradient(180deg, rgba(36,54,47,.42), rgba(18,29,25,0));}
+.workshop-heading .workshop-eyebrow{font-size:9.5px; letter-spacing:.28em; margin-bottom:4px;}
+.workshop-heading h2{font-size:20px; letter-spacing:.06em; margin:0 0 4px; line-height:1.3;}
+.workshop-heading p{font-size:11px; line-height:1.55; max-width:46ch; color:rgba(196,211,202,.68);}
+.workshop-modal .atlas-close{min-height:36px; padding:6px 13px; font-size:11.5px;}
+.workshop-body{padding:12px 22px 22px;}
+.workshop-modal .wallet{display:flex; align-items:center; gap:12px; padding:10px 12px; border-radius:14px; margin:0 0 10px; background:rgba(20,34,29,.5); border-color:rgba(196,211,202,.12);}
+.workshop-modal .wallet-coin{display:flex; align-items:center; gap:8px; flex-wrap:wrap;}
+.workshop-modal .wallet-coin span.hud-coin{display:inline-flex; align-items:baseline; gap:5px; padding:6px 12px 5px; border-radius:999px; border:1px solid rgba(224,186,113,.36); background:linear-gradient(180deg, rgba(224,186,113,.16), rgba(13,21,18,.22)); box-shadow:inset 0 1px 0 rgba(255,255,255,.08); white-space:nowrap;}
+.workshop-modal .wallet-coin span.hud-coin-label{display:inline; font-size:10px; letter-spacing:.1em; color:rgba(236,210,162,.75);}
+.workshop-modal .wallet-coin .hud-coin b{font-size:17px; line-height:1; color:#f5dfb4; font-family:var(--serif); font-weight:700; letter-spacing:.01em;}
+.workshop-modal .wallet-coin .wallet-hint{font-size:9.5px; color:rgba(196,211,202,.44); white-space:nowrap; padding-left:2px; border-left:1px solid rgba(196,211,202,.14);}
+.workshop-modal .wallet-progress{flex:1; min-width:0; gap:5px;}
+.wallet-progress-head{font-size:11px; gap:8px;}
+.wallet-progress-head b{font-size:12px;}
+.workshop-modal .wallet-pips{display:none;}
+.workshop-modal .wallet-progress .atlas-bar{height:3px;}
+.workshop-sec{margin:14px 0 8px; gap:3px 8px;}
+.workshop-sec .sec-index{font-size:9.5px; padding:2px 6px;}
+.workshop-sec .sec-name{font-size:13px; letter-spacing:.08em;}
+.workshop-sec .sec-sub{font-size:10.5px; color:rgba(196,211,202,.5);}
+.workshop-modal .mode-grid{display:flex; gap:6px; margin-bottom:2px;}
+.workshop-modal .mode-card{flex:1 1 0; min-width:0; min-height:0; padding:8px 6px; border-radius:999px; border:1px solid rgba(196,211,202,.15); background:rgba(8,14,11,.24); display:flex; align-items:center; justify-content:center; text-align:center; gap:0;}
+.workshop-modal .mode-card .mode-ico,.workshop-modal .mode-card .mode-meta,.workshop-modal .mode-card p,.workshop-modal .mode-card .mode-state{display:none;}
+.workshop-modal .mode-card .mode-body{display:block; min-width:0;}
+.workshop-modal .mode-card h3{font-size:11.5px; margin:0; letter-spacing:.03em; color:rgba(214,225,218,.72); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600;}
+.workshop-modal .mode-card.is-active{border-color:rgba(226,192,132,.58); background:rgba(226,192,132,.11); box-shadow:inset 0 -2px 0 rgba(226,192,132,.72), 0 0 0 1px rgba(226,192,132,.08);}
+.workshop-modal .mode-card.is-active h3{color:#f3ddb0;}
+.workshop-modal .craft-grid{display:flex; flex-direction:column; gap:4px;}
+.craft-group-title{display:flex; align-items:baseline; gap:6px; margin:8px 2px 2px; font-size:10px; letter-spacing:.14em; color:rgba(196,211,202,.46);}
+.craft-group-title:first-child{margin-top:0;}
+.craft-group-title span{font-size:9px; letter-spacing:.04em; color:rgba(196,211,202,.3);}
+.workshop-modal .craft-card{display:grid; grid-template-columns:38px minmax(0,1fr) auto; grid-template-areas:"ico head act" "ico desc act"; align-items:center; column-gap:9px; row-gap:1px; padding:7px 9px; border-radius:11px; border:1px solid rgba(196,211,202,.1); background:rgba(236,242,236,.022); cursor:pointer;}
+.workshop-modal .craft-card:hover{border-color:rgba(196,211,202,.24); background:rgba(236,242,236,.04);}
+.workshop-modal .craft-card.is-affordable{border-color:rgba(226,192,132,.42); background:linear-gradient(165deg, rgba(62,54,33,.45), rgba(14,22,18,.42));}
+.workshop-modal .craft-card.is-selected{border-color:rgba(183,218,200,.7); background:rgba(169,201,187,.08); box-shadow:inset 0 0 0 1px rgba(183,218,200,.35);}
+.workshop-modal .craft-card.is-locked{opacity:1; background:rgba(8,14,11,.26);}
+.workshop-modal .craft-ico{grid-area:ico; width:36px; height:36px; border-radius:10px;}
+.workshop-modal .craft-ico img{width:30px; height:30px;}
+.workshop-modal .craft-card.is-locked .craft-ico img{opacity:.48;}
+.workshop-modal .craft-head{grid-area:head; gap:3px 5px; align-content:center; min-width:0;}
+.workshop-modal .craft-name{font-size:12.5px;}
+.workshop-modal .craft-tier{font-size:8.5px; padding:1px 5px;}
+.workshop-modal .craft-price{font-size:10px;}
+.workshop-modal .craft-desc{grid-area:desc; font-size:10px; line-height:1.5; color:rgba(196,211,202,.55); display:-webkit-box; -webkit-line-clamp:1; -webkit-box-orient:vertical; overflow:hidden; margin:0;}
+.workshop-modal .craft-card.is-expanded .craft-desc{-webkit-line-clamp:unset; overflow:visible; color:rgba(205,220,212,.72);}
+.workshop-modal .craft-card.is-expanded{padding-bottom:10px;}
+.workshop-modal .craft-action{grid-area:act; width:auto; min-width:104px; min-height:34px; margin:0; padding:6px 9px; border-radius:999px; font-size:10.5px; justify-self:end;}
+.workshop-modal .craft-card.is-locked .craft-action{min-width:104px;}
+.workshop-rules{margin-top:10px;}
+.workshop-rules summary{padding-top:7px; font-size:11px; min-height:38px;}
+.workshop-rules .atlas-rule{font-size:10.5px;}
+@keyframes p3aDrawerIn{from{transform:translateX(26px); opacity:.55}to{transform:none; opacity:1}}
+@keyframes p3aSheetIn{from{transform:translateY(28px); opacity:.55}to{transform:none; opacity:1}}
+@media (max-width:900px){
+  .workshop-modal{align-items:flex-end; justify-content:center;}
+  .workshop-modal .workshop-panel{width:100%; height:88vh; height:88dvh; max-height:88vh; max-height:88dvh; border-radius:18px 18px 0 0; border-right:1px solid rgba(200,226,212,.22); border-bottom:0; animation:p3aSheetIn .26s cubic-bezier(.2,.8,.2,1); box-shadow:0 -24px 60px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.08);}
+  .workshop-modal .atlas-head{padding:15px 16px 10px;}
+  .workshop-heading h2{font-size:19px;}
+  .workshop-heading p{font-size:10.5px;}
+  .workshop-body{padding:10px 14px calc(16px + var(--content-bottom,0px));}
+  .workshop-modal .wallet{gap:8px; padding:9px 10px; margin-bottom:8px;}
+  .workshop-modal .wallet-coin .wallet-hint{display:none;}
+  .workshop-modal .atlas-close{min-height:44px; padding:8px 14px;}
+  .workshop-modal .wallet-coin{flex:0 0 auto;}
+  .workshop-modal .wallet-progress{gap:4px;}
+  .workshop-sec{margin:12px 0 7px;}
+  .workshop-sec .sec-sub{flex:1 1 100%; order:3; font-size:10px;}
+  .workshop-modal .mode-grid{gap:5px;}
+  .workshop-modal .mode-card{padding:9px 4px; min-height:44px;}
+  .workshop-modal .mode-card h3{font-size:11px;}
+  .workshop-modal .craft-card{grid-template-columns:38px minmax(0,1fr) auto; padding:7px 8px; column-gap:8px;}
+  .workshop-modal .craft-action{min-width:92px; min-height:44px; padding:6px 8px; font-size:10px;}
+  .workshop-modal .craft-card.is-locked .craft-action{min-width:92px;}
+  .workshop-modal .craft-desc{font-size:10px;}
+}
+@media (max-height:620px){.workshop-modal .workshop-panel{height:100vh; max-height:100vh; border-radius:0;}}
+@media (prefers-reduced-motion:reduce){.workshop-modal .workshop-panel{animation:none;}}
+
+</style>
+
+<style>
+/* ---------- 4B：图鉴 / 制作记录分界面 ---------- */
+.masthead-actions{display:flex; align-items:center; gap:8px; margin-left:auto; flex:0 0 auto;}
+.masthead-actions .atlas-open{position:static; margin:0; align-self:center; min-height:36px;}
+.entry-short{display:none;}
+.records-open{background:rgba(217,178,111,.08); border-color:rgba(217,178,111,.38); color:#f1d9ad;}
+.records-open:hover{border-color:rgba(244,214,160,.8); background:rgba(217,178,111,.16); color:#fff6e3; box-shadow:0 0 18px rgba(226,192,132,.2);}
+.records-open .atlas-badge{background:rgba(240,215,168,.9); color:#2a2418;}
+.species-card:disabled{cursor:default;}
+.guide-card[hidden], .species-card[hidden], .atlas-guide-section[hidden]{display:none !important;}
+
+body.is-records-open{overflow:hidden}
+.records-modal[hidden]{display:none !important;}
+.records-modal{display:block !important; z-index:70; padding:0 !important;
+  background:
+    linear-gradient(180deg, rgba(8,16,13,.26) 0%, rgba(8,16,13,.44) 36%, rgba(7,14,12,.68) 100%),
+    url("assets/bg/workshop-bright-blur-medium-1920.webp") center / cover no-repeat fixed;
+  background-color:var(--ink); -webkit-backdrop-filter:none !important; backdrop-filter:none !important;}
+.records-panel{width:100%; height:100vh; height:100dvh; overflow:auto; color:var(--mist); background:
+  radial-gradient(80% 60% at 88% 0%, rgba(169,201,187,.10), transparent 62%);
+  padding-bottom:32px; -webkit-overflow-scrolling:touch;}
+.records-topbar{position:sticky; top:0; z-index:6; background:rgba(9,19,15,.52); -webkit-backdrop-filter:blur(22px) saturate(1.06); backdrop-filter:blur(22px) saturate(1.06); border-bottom:1px solid rgba(236,242,236,.16);}
+.records-topbar-inner{max-width:1080px; margin:0 auto; min-height:64px; padding:10px clamp(14px,3vw,28px); display:flex; align-items:center; gap:12px;}
+.records-title-wrap{min-width:0;}
+.records-title-wrap .workshop-eyebrow{margin:0 0 2px; font-size:9px; letter-spacing:.18em; color:rgba(196,211,202,.55);}
+.records-title-wrap h2{margin:0; font-family:var(--serif); font-size:22px; letter-spacing:.08em; line-height:1.25; color:#f2f7f4;}
+.records-top-cap{margin-left:auto; padding:6px 12px; border:1px solid rgba(217,178,111,.32); border-radius:999px; background:rgba(217,178,111,.08); color:rgba(232,239,233,.75); font-size:11.5px; white-space:nowrap; font-variant-numeric:tabular-nums;}
+.records-top-cap b{color:#f0d7a8; font-size:13px;}
+.records-top-cap span{opacity:.45; margin:0 2px;}
+.records-close{min-height:44px; border-radius:999px !important; padding:9px 16px !important;}
+.records-modal .atlas-search, .records-modal .atlas-more, .records-modal .atlas-clear{min-height:44px;}
+.records-body{max-width:1080px; margin:0 auto; padding:20px clamp(14px,3vw,28px) 0;}
+.records-hero{display:flex; align-items:center; gap:18px; flex-wrap:wrap; padding:18px; border:1px solid rgba(236,242,236,.16); border-radius:16px; background:linear-gradient(120deg, rgba(29,48,40,.56), rgba(12,23,19,.46)); -webkit-backdrop-filter:blur(18px) saturate(1.06); backdrop-filter:blur(18px) saturate(1.06); box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 14px 34px rgba(0,0,0,.16);}
+.records-hero-copy{flex:1 1 300px; min-width:0;}
+.records-hero-copy h3{margin:0 0 4px; font-family:var(--serif); font-size:19px; letter-spacing:.04em; color:var(--mist);}
+.records-hero-copy p{margin:0; font-size:12px; color:var(--dim); line-height:1.7;}
+.records-cap-block{flex:0 1 300px; min-width:220px;}
+.records-cap-line{display:flex; justify-content:space-between; align-items:baseline; font-size:11.5px; color:var(--dim); margin-bottom:6px;}
+.records-cap-line b{font-size:16px; color:#f0d7a8; font-variant-numeric:tabular-nums;}
+.records-cap-bar{height:5px; border-radius:3px; background:rgba(233,239,233,.12); overflow:hidden;}
+.records-cap-bar span{display:block; height:100%; width:0; background:linear-gradient(90deg,#8fbfae,#e6c78e); transition:width .25s;}
+.records-cap-block p{margin:6px 0 0; font-size:10.5px; color:var(--faint); line-height:1.6;}
+.records-expand{appearance:none; min-height:44px; padding:10px 16px; border:1px solid rgba(244,214,160,.72); border-radius:999px; background:linear-gradient(180deg, rgba(244,214,160,.2), rgba(217,178,111,.1)); color:#f1d6a3; font-family:inherit; font-size:12.5px; letter-spacing:.06em; cursor:pointer; box-shadow:0 0 18px rgba(226,192,132,.12); transition:background .18s, box-shadow .18s, border-color .18s;}
+.records-expand{display:inline-flex; align-items:center; justify-content:center; gap:8px;}
+.records-expand:hover{background:rgba(244,214,160,.26); border-color:rgba(255,230,190,.9); box-shadow:0 0 22px rgba(226,192,132,.28);}
+.records-expand.is-short{opacity:.72; border-color:rgba(196,211,202,.34); color:rgba(232,239,233,.76); box-shadow:none;}
+.records-expand.is-short .records-expand-cost{color:rgba(232,239,233,.66); border-color:rgba(196,211,202,.22);}
+.records-expand.is-short:hover{background:rgba(196,211,202,.1); border-color:rgba(196,211,202,.48); box-shadow:0 0 14px rgba(169,201,187,.12);}
+.records-expand.is-shake{animation:recordsShake .34s ease;}
+@keyframes recordsShake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}50%{transform:translateX(4px)}75%{transform:translateX(-2px)}}
+.records-expand-text{white-space:nowrap;}
+.records-expand-cost{padding:2px 9px; border:1px solid rgba(224,186,113,.36); border-radius:999px; background:rgba(10,20,17,.34); color:#f0d7a8; font-size:11.5px; letter-spacing:.02em; font-variant-numeric:tabular-nums; white-space:nowrap;}
+.records-cap-label{display:inline-flex; align-items:center; gap:3px;}
+.kiln-store-icon{display:inline-block; flex:0 0 auto; background:url(data:image/png;base64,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) center/contain no-repeat; filter:drop-shadow(0 2px 4px rgba(0,0,0,.38));}
+.records-expand .kiln-store-icon{width:36px; height:36px; margin:-4px 0 -4px -4px;}
+.kiln-store-mini{width:24px; height:24px; margin:-2px 0;}
+
+.records-tools{display:flex; gap:8px; flex-wrap:wrap; margin:16px 0 0;}
+.records-modal .atlas-search{background:rgba(8,16,13,.44); border-color:rgba(236,242,236,.16); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);}
+.records-modal .atlas-search:focus{background:rgba(8,16,13,.58); border-color:rgba(180,210,195,.52);}
+.records-modal .atlas-cat-btn{background:rgba(8,16,13,.32); border-color:rgba(236,242,236,.16);}
+.records-modal .atlas-cat-btn:hover{background:rgba(236,242,236,.08);}
+.records-modal .atlas-cat-btn.is-active{background:linear-gradient(180deg,#c6e0d2,#a9c9bb); color:var(--celadon-ink); border-color:transparent;}
+.records-modal .atlas-more{background:rgba(8,16,13,.42); border-color:rgba(236,242,236,.18); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
+.records-modal .atlas-more:hover{background:rgba(236,242,236,.11); border-color:var(--line-strong);}
+.records-modal .atlas-clear{background:rgba(8,16,13,.3);}
+.records-search-wrap{flex:1 1 320px; max-width:520px;}
+.records-cats{display:flex; flex-wrap:wrap; gap:6px; margin:12px 0 0;}
+.records-cats .atlas-cat-btn{border-radius:999px; min-height:44px; padding:8px 14px;}
+.records-list-head{display:flex; justify-content:space-between; gap:10px; margin:14px 0 8px; font-size:12px; color:var(--dim);}
+.records-list-head span:last-child{color:var(--faint); font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.records-list{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px;}
+.records-list .atlas-card{border-radius:12px; background:linear-gradient(180deg, rgba(18,33,27,.58), rgba(9,19,15,.52)); border-color:rgba(236,242,236,.14); box-shadow:inset 0 1px 0 rgba(255,255,255,.055), 0 10px 24px rgba(0,0,0,.10);}
+.records-list .atlas-card:hover{background:linear-gradient(180deg, rgba(24,42,35,.66), rgba(11,24,19,.6)); border-color:var(--line-strong);}
+@media (min-width:901px){
+  .records-list .atlas-card{-webkit-backdrop-filter:blur(14px) saturate(1.04); backdrop-filter:blur(14px) saturate(1.04);}
+}
+.records-empty{grid-column:1/-1;}
+.records-foot{margin:16px 0 0; padding-top:12px; border-top:1px solid rgba(236,242,236,.14); color:rgba(210,222,214,.7); font-size:11px; line-height:1.7; text-shadow:0 1px 2px rgba(0,0,0,.3);}
+
+@media (max-width:900px){
+  .records-modal{background-attachment:scroll !important; background-position:58% center !important;}
+  .masthead-actions{position:absolute; top:50%; right:0; transform:translateY(-50%); gap:5px; margin:0;}
+  .masthead-actions .atlas-open{position:static; margin:0; min-height:44px; padding:7px 8px; font-size:11px; gap:3px; letter-spacing:.01em;}
+  .masthead h1{font-size:clamp(21px,5.8vw,28px);}
+  .entry-full{display:none;}
+  .entry-short{display:inline;}
+  .masthead-copy{padding-right:132px;}
+  .records-topbar-inner{min-height:56px; padding:8px 12px; gap:8px;}
+  .records-title-wrap .workshop-eyebrow{display:none;}
+  .records-title-wrap h2{font-size:19px;}
+  .records-top-cap{padding:5px 9px; font-size:10.5px;}
+  .records-top-cap b{font-size:12px;}
+  .records-close{min-height:44px; padding:8px 12px !important;}
+  .records-body{padding:12px 12px 0;}
+  .records-hero{padding:14px; gap:12px; border-radius:14px;}
+  .records-hero-copy h3{font-size:17px;}
+  .records-cap-block{flex:1 1 100%; min-width:0;}
+  .records-expand{width:100%;}
+  .records-tools{gap:6px; margin-top:12px;}
+  .records-search-wrap{flex:1 1 100%; max-width:none; margin:0;}
+  .records-cats{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6px; margin-top:10px;}
+  .records-cats .atlas-cat-btn{width:100%; min-height:44px; padding:8px 4px; font-size:12px; gap:0;}
+  .records-list{grid-template-columns:1fr;}
+  .records-list-head{flex-direction:column; gap:2px; margin-top:12px;}
+  .records-foot{padding-bottom:calc(12px + env(safe-area-inset-bottom,0px));}
+  .records-modal .atlas-more{min-height:44px;}
+}
+.has-window-info .records-topbar-inner{padding-top:calc(8px + var(--content-top,100px));}
+.has-window-info .records-body{padding-bottom:calc(24px + var(--content-bottom,0px));}
+
+/* ---------- v1.3.1 青瓷图鉴整页：与制作记录一致的虚化背景 + 半透明玻璃 ---------- */
+.atlas-page .atlas-panel{
+  width:100%; max-width:none; max-height:none; height:100vh; height:100dvh;
+  padding:0 0 32px; border:0; border-radius:0; overflow:auto;
+  background:radial-gradient(80% 60% at 88% 0%, rgba(169,201,187,.10), transparent 62%);
+  -webkit-backdrop-filter:none; backdrop-filter:none; box-shadow:none;
+}
+.atlas-page-body{max-width:1080px; margin:0 auto; padding:20px clamp(14px,3vw,28px) 0;}
+.atlas-hero{display:flex; align-items:center; gap:18px; flex-wrap:wrap; padding:18px; border:1px solid rgba(236,242,236,.16); border-radius:16px; background:linear-gradient(120deg, rgba(29,48,40,.56), rgba(12,23,19,.46)); -webkit-backdrop-filter:blur(18px) saturate(1.06); backdrop-filter:blur(18px) saturate(1.06); box-shadow:inset 0 1px 0 rgba(255,255,255,.10), 0 14px 34px rgba(0,0,0,.16);}
+.atlas-hero-copy{flex:1 1 360px; min-width:0;}
+.atlas-hero-copy h3{margin:0 0 4px; font-family:var(--serif); font-size:19px; letter-spacing:.04em; color:var(--mist);}
+.atlas-hero-copy p{margin:0; font-size:12px; color:var(--dim); line-height:1.7;}
+.atlas-progress-block{flex:0 1 300px; min-width:220px;}
+.atlas-progress{display:flex; align-items:center; gap:10px; margin:0; font-size:11.5px; color:var(--dim); white-space:nowrap;}
+.atlas-progress-block .atlas-bar{height:5px; border-radius:3px; background:rgba(233,239,233,.12);}
+.atlas-progress-block .atlas-bar span{background:linear-gradient(90deg,#8fbfae,#e6c78e);}
+.atlas-progress-hint{margin:6px 0 0; font-size:10.5px; color:var(--faint); line-height:1.6;}
+.atlas-controls{margin-top:16px;}
+.atlas-page .atlas-tools{margin:0;}
+.atlas-page .atlas-cats{flex:1 1 auto;}
+.atlas-page .atlas-cat-btn{background:rgba(8,16,13,.32); border-color:rgba(236,242,236,.16); min-height:44px; padding:8px 14px;}
+.atlas-page .atlas-cat-btn:hover{background:rgba(236,242,236,.08); border-color:rgba(236,242,236,.28);}
+.atlas-page .atlas-cat-btn.is-active{background:linear-gradient(180deg,#c6e0d2,#a9c9bb); color:var(--celadon-ink); border-color:transparent;}
+.atlas-page .atlas-search-wrap{flex:1 1 320px; max-width:520px;}
+.atlas-page .atlas-search{min-height:44px; padding:8px 12px 8px 32px; border-radius:12px; border-color:rgba(236,242,236,.16); background:rgba(8,16,13,.44); -webkit-backdrop-filter:blur(12px); backdrop-filter:blur(12px);}
+.atlas-page .atlas-search:focus{background:rgba(8,16,13,.58); border-color:rgba(180,210,195,.52);}
+.atlas-page .atlas-search-icon{left:12px;}
+.atlas-page .atlas-clear{min-height:44px; padding:8px 14px; border-radius:999px; border-color:rgba(236,242,236,.16); background:rgba(8,16,13,.3);}
+.atlas-page .atlas-chips{margin:10px 0 0; padding:10px 12px 4px; border:1px solid rgba(236,242,236,.14); border-radius:12px; background:rgba(8,16,13,.34); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
+.atlas-page .atlas-chip{min-height:36px; padding:6px 11px; border-color:rgba(236,242,236,.16); background:rgba(8,16,13,.25);}
+.atlas-page .atlas-chip:hover{background:rgba(236,242,236,.08);}
+.atlas-page .atlas-chip.is-active{border-color:var(--celadon); background:rgba(169,201,187,.16); color:var(--celadon);}
+.atlas-page .atlas-section-title{margin:20px 0 10px; font-size:14.5px; letter-spacing:.08em; text-shadow:0 1px 2px rgba(0,0,0,.28);}
+.atlas-page .atlas-section-title span{color:rgba(210,222,214,.72); line-height:1.6;}
+.atlas-page .species-grid{grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px;}
+.atlas-page .guide-grid{grid-template-columns:repeat(5,minmax(0,1fr)); gap:12px;}
+.atlas-page .species-card, .atlas-page .guide-card{
+  padding:12px 13px 11px; min-height:154px; border-radius:12px; border-color:rgba(236,242,236,.14);
+  background:linear-gradient(180deg, rgba(18,33,27,.58), rgba(9,19,15,.52));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.055), 0 10px 24px rgba(0,0,0,.10);
+}
+.atlas-page .species-card:hover:not(:disabled), .atlas-page .guide-card:hover:not(:disabled){
+  background:linear-gradient(180deg, rgba(24,42,35,.66), rgba(11,24,19,.6)); border-color:rgba(236,242,236,.28);
+}
+.atlas-page .species-card.is-seen, .atlas-page .guide-card.is-seen{
+  color:var(--mist); background:linear-gradient(180deg, rgba(25,45,37,.68), rgba(11,24,19,.58));
+}
+.atlas-page .species-card.is-active, .atlas-page .guide-card.is-active{
+  border-color:var(--celadon); box-shadow:inset 0 0 0 1px rgba(169,201,187,.34), 0 0 18px rgba(169,201,187,.12);
+}
+.atlas-page .species-card:disabled, .atlas-page .guide-card:disabled{opacity:.76;}
+.atlas-page .species-swatch{width:28px; height:28px; margin-bottom:3px;}
+.atlas-page .species-name, .atlas-page .guide-name{font-size:14px;}
+.atlas-page .species-hint, .atlas-page .guide-hint{color:rgba(200,214,206,.78); line-height:1.62;}
+.atlas-page .species-state, .atlas-page .guide-state{color:rgba(200,214,206,.68); letter-spacing:.04em;}
+.atlas-page .guide-ico{width:42px; height:42px; margin-bottom:2px;}
+.atlas-page .atlas-all-sections{gap:16px;}
+.atlas-page .atlas-guide-section{
+  padding:16px; border:1px solid rgba(236,242,236,.14); border-radius:16px;
+  background:linear-gradient(120deg, rgba(29,48,40,.46), rgba(12,23,19,.38));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.08), 0 14px 34px rgba(0,0,0,.14);
+}
+.atlas-page .atlas-guide-section .atlas-section-title{margin:0 0 10px;}
+.atlas-page .atlas-empty{margin-top:12px; padding:20px 16px; border:1px dashed rgba(236,242,236,.18); border-radius:12px; background:rgba(8,16,13,.32); color:rgba(210,222,214,.72);}
+.atlas-page .atlas-more{min-height:44px; padding:9px 20px; border-color:rgba(236,242,236,.18); background:rgba(8,16,13,.42); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
+.atlas-page .atlas-more:hover{background:rgba(236,242,236,.11); border-color:var(--line-strong);}
+.atlas-page .atlas-rule-box{margin-top:18px; padding:14px 16px; border:1px solid rgba(236,242,236,.14); border-radius:14px; background:rgba(8,16,13,.32); -webkit-backdrop-filter:blur(10px); backdrop-filter:blur(10px);}
+.atlas-page .atlas-rule-box summary{min-height:38px;}
+.atlas-page .atlas-rule-box .atlas-rule{margin-top:6px;}
+@media (min-width:901px){
+  .atlas-page .species-card, .atlas-page .guide-card, .atlas-page .atlas-guide-section{-webkit-backdrop-filter:blur(14px) saturate(1.04); backdrop-filter:blur(14px) saturate(1.04);}
+}
+@media (max-width:900px){
+  .atlas-page .atlas-panel{padding-bottom:0;}
+  .atlas-page-body{padding:12px 12px 0;}
+  .atlas-hero{padding:14px; gap:12px; border-radius:14px;}
+  .atlas-hero-copy h3{font-size:17px;}
+  .atlas-progress-block{flex:1 1 100%; min-width:0;}
+  .atlas-controls{margin-top:12px;}
+  .atlas-page .atlas-cats{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px; flex:0 0 100%;}
+  .atlas-page .atlas-cat-btn{width:100%; padding:8px 6px; font-size:12px; gap:4px;}
+  .atlas-page .atlas-search-wrap{flex:1 1 100%; max-width:none; margin-right:0;}
+  .atlas-page .species-grid, .atlas-page .guide-grid{grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px;}
+  .atlas-page .species-card, .atlas-page .guide-card{padding:10px; min-height:140px; border-radius:12px; -webkit-backdrop-filter:none; backdrop-filter:none;}
+  .atlas-page .atlas-guide-section{padding:12px; border-radius:14px; -webkit-backdrop-filter:none; backdrop-filter:none;}
+  .atlas-page .atlas-rule-box{margin-bottom:calc(12px + env(safe-area-inset-bottom,0px)); padding:12px; -webkit-backdrop-filter:none; backdrop-filter:none;}
+  .atlas-page .atlas-chips{padding:8px 10px 2px;}
+  .atlas-page .atlas-chip{min-height:40px; padding:7px 11px;}
+}
+.has-window-info .atlas-page .atlas-panel{max-height:none;}
+</style>
+
+<style>
+/* ---------- v1.3.2 移动端自测修复：选中图标、短屏布局、批量选择与字体可读性 ---------- */
+/* v1.3.3：触屏点击后粘滞的 :hover 不再覆盖已选中 chip / 当前步骤的选中底色与深色文字 */
+/* 选中态按钮是浅薄荷底，图标须跟随深色文字，否则浅青图标会“消失” */
+.atlas-cat-btn.is-active .atlas-cat-ico,
+.records-modal .atlas-cat-btn.is-active .atlas-cat-ico,
+.atlas-page .atlas-cat-btn.is-active .atlas-cat-ico{color:currentColor; opacity:.94}
+
+/* 记录页：批量选择与弃置 */
+.records-list-head{align-items:center; gap:8px 12px;}
+.records-list-meta{display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 auto;}
+.records-list-meta #recordsFilterNote{color:var(--faint); font-size:11px; line-height:1.5; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;}
+.records-select-toggle{appearance:none; flex:0 0 auto; min-height:44px; padding:7px 14px; border:1px solid rgba(236,242,236,.22); border-radius:999px; background:rgba(8,16,13,.36); color:var(--mist); font-family:inherit; font-size:12.5px; letter-spacing:.04em; cursor:pointer; transition:border-color .18s, background .18s, color .18s;}
+.records-select-toggle:hover{border-color:rgba(183,218,200,.66); background:rgba(169,201,187,.12);}
+.records-select-toggle[aria-pressed="true"]{border-color:rgba(226,192,132,.66); background:rgba(217,178,111,.16); color:#f4ddb2;}
+.records-select-toggle:disabled{opacity:.4; cursor:default;}
+.records-select-toggle[hidden]{display:none !important;}
+.records-select-bar{position:sticky; top:72px; z-index:8; display:flex; align-items:center; flex-wrap:wrap; gap:8px; margin:12px 0 0; padding:10px 12px; border:1px solid rgba(236,242,236,.18); border-radius:14px; background:rgba(10,20,17,.92); -webkit-backdrop-filter:blur(18px) saturate(1.06); backdrop-filter:blur(18px) saturate(1.06); box-shadow:0 14px 34px rgba(0,0,0,.38), inset 0 1px 0 rgba(255,255,255,.08);}
+.records-select-bar[hidden]{display:none !important;}
+.records-select-bar #recordsSelectCount{flex:1 1 auto; font-size:13px; color:var(--mist); font-variant-numeric:tabular-nums;}
+.records-sel-btn{appearance:none; min-height:44px; padding:7px 13px; border:1px solid rgba(236,242,236,.2); border-radius:999px; background:rgba(236,242,236,.05); color:var(--mist); font-family:inherit; font-size:12.5px; letter-spacing:.02em; cursor:pointer;}
+.records-sel-btn:hover{border-color:rgba(183,218,200,.56); background:rgba(169,201,187,.12);}
+.records-sel-btn:disabled{opacity:.38; cursor:default;}
+.records-sel-btn.is-danger{border-color:rgba(221,141,92,.56); color:#ffd9c4; background:rgba(160,72,45,.22);}
+.records-sel-btn.is-danger:hover{background:rgba(180,82,52,.36); border-color:rgba(243,172,132,.8);}
+.records-sel-btn.is-primary{border-color:transparent; background:linear-gradient(180deg,#c6e0d2,#a9c9bb); color:var(--celadon-ink); font-weight:600;}
+.record-card{position:relative;}
+.record-check{display:none; position:absolute; left:9px; top:9px; z-index:2; width:30px; height:30px; padding:0; border:1.5px solid rgba(236,242,236,.72); border-radius:50%; background:rgba(7,14,12,.7); color:#0e1614; font-family:inherit; font-size:17px; font-weight:700; line-height:1; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.35);}
+.records-list.is-selecting .record-check{display:inline-flex;}
+.records-list.is-selecting .record-card{cursor:pointer; -webkit-tap-highlight-color:rgba(169,201,187,.16);}
+.record-card.is-selected{border-color:rgba(183,218,200,.86) !important; background:linear-gradient(180deg, rgba(31,56,46,.72), rgba(12,26,21,.66)) !important; box-shadow:inset 0 0 0 1px rgba(183,218,200,.36), 0 0 20px rgba(169,201,187,.12) !important;}
+.record-card.is-selected .record-check{background:linear-gradient(180deg,#d5ecdf,#a9c9bb); border-color:#e8f6ee; box-shadow:0 0 0 2px rgba(169,201,187,.24);}
+.record-card.is-selected .atlas-thumb{border-color:rgba(183,218,200,.5);}
+.records-toast{position:fixed; left:50%; bottom:28px; z-index:130; transform:translateX(-50%); max-width:calc(100vw - 32px); padding:10px 18px; border:1px solid rgba(236,242,236,.22); border-radius:999px; background:rgba(9,19,15,.94); color:#eef5f0; font-size:13px; line-height:1.5; text-align:center; box-shadow:0 14px 34px rgba(0,0,0,.42);}
+.records-toast[hidden]{display:none !important;}
+.skip-toast{border-color:rgba(226,192,132,.5); color:#ffe1ae; background:rgba(21,22,12,.95); font-size:14px;}
+
+/* 通用二次确认 / 仓库提醒弹窗 */
+.confirm-modal{position:fixed; inset:0; z-index:120; display:flex; align-items:center; justify-content:center; padding:18px;}
+.confirm-modal[hidden]{display:none !important;}
+.confirm-backdrop{position:absolute; inset:0; background:rgba(4,8,7,.74); -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);}
+.confirm-card{position:relative; z-index:1; width:min(420px,100%); max-height:calc(100vh - 36px); overflow:auto; padding:20px 18px 16px; border:1px solid rgba(236,242,236,.2); border-radius:18px; background:linear-gradient(180deg, rgba(26,44,37,.98), rgba(10,20,17,.99)); box-shadow:0 26px 70px rgba(0,0,0,.58), inset 0 1px 0 rgba(255,255,255,.08); color:var(--mist);}
+.confirm-eyebrow{margin:0 0 6px; font-size:12px; line-height:1.5; letter-spacing:.12em; color:rgba(236,210,162,.86);}
+.confirm-card h2{margin:0 0 8px; font-family:var(--serif); font-size:20px; line-height:1.4; color:#f3f8f5; letter-spacing:.03em;}
+.confirm-text{margin:0; font-size:14px; line-height:1.78; color:rgba(221,232,225,.92);}
+.confirm-extra{margin:10px 0 0; padding:10px 12px; border:1px solid rgba(236,242,236,.13); border-radius:10px; background:rgba(8,16,13,.42); font-size:12.5px; line-height:1.68; color:rgba(210,222,214,.86);}
+.confirm-extra[hidden]{display:none !important;}
+.confirm-actions{display:flex; gap:10px; margin-top:16px;}
+.confirm-actions button{appearance:none; flex:1 1 0; min-width:0; min-height:46px; padding:10px 12px; border-radius:999px; font-family:inherit; font-size:13.5px; letter-spacing:.02em; line-height:1.35; cursor:pointer;}
+.confirm-btn-ghost{border:1px solid rgba(236,242,236,.24); background:rgba(236,242,236,.05); color:var(--mist);}
+.confirm-btn-ghost:hover{background:rgba(236,242,236,.1);}
+.confirm-btn-primary{border:1px solid transparent; background:linear-gradient(180deg,#c6e0d2,#a9c9bb); color:var(--celadon-ink); font-weight:600;}
+.confirm-btn-primary:hover{background:linear-gradient(180deg,#d5ecdf,#b8d5c7);}
+.confirm-btn-primary.is-danger{border-color:rgba(242,170,130,.62); background:linear-gradient(180deg,rgba(190,92,58,.94),rgba(144,62,38,.96)); color:#fff3e9;}
+.confirm-btn-primary.is-danger:hover{background:linear-gradient(180deg,rgba(205,104,68,.98),rgba(156,68,42,.98));}
+
+@media (max-width:900px){
+  /* 制作台在移动端不再 sticky 覆盖控制区；短屏降低画布高度，操作区与「展开」按钮完整可见 */
+  .stage{position:relative !important; top:auto !important; z-index:1; height:min(40vh,320px); min-height:260px;}
+  .note-head{align-items:center; gap:12px;}
+  .note-head h2{min-width:0; flex:1 1 auto; overflow-wrap:anywhere;}
+  .note-toggle{flex:0 0 auto; min-width:68px; padding:6px 14px; font-size:13px; white-space:nowrap;}
+
+  /* 字体识别度：正文与说明 ≥12.5px，辅助信息 ≥11.5px，并提高浅色文字对比度 */
+  .masthead-actions .atlas-open{font-size:12.5px;}
+  .atlas-badge{font-size:11.5px;}
+  .workshop-entry-main{font-size:12.5px;}
+  .workshop-open{font-size:12.5px;}
+  .hud{font-size:12.5px;}
+  .hud-left,.hud-right{font-size:12.5px;}
+  .hud .hud-coin-label,.workshop-entry .hud-coin-label,.hud-coin-label{font-size:11.5px;}
+  .hud .hud-coin b,.workshop-entry .hud-coin b{font-size:16px;}
+  .hud .hud-route,.workshop-entry .hud-route,#workshopScale{font-size:12px;}
+  .workshop-entry .workshop-open{font-size:12.5px;}
+  .stage-tip{font-size:12.5px;}
+  .tool-label{font-size:12.5px;}
+  .hint{font-size:13px;}
+  .note-head h2{font-size:17px;}
+  .note p{font-size:14px; line-height:1.8;}
+  .note .src{font-size:12.5px; line-height:1.75;}
+  .colophon{font-size:12.5px; line-height:1.78;}
+  .colophon p{font-size:12.5px; line-height:1.78; color:rgba(205,220,212,.8);}
+
+  .records-top-cap{font-size:12px;}
+  .records-top-cap b{font-size:13px;}
+  .records-hero-copy p{font-size:13px; color:rgba(214,225,218,.86);}
+  .records-cap-line{font-size:12.5px;}
+  .records-cap-block p,#recordsCapHint{font-size:12.5px; line-height:1.65; color:rgba(210,222,214,.84);}
+  .records-expand{font-size:13.5px;}
+  .records-expand-cost{font-size:12px;}
+  .records-list-head{flex-direction:row; align-items:center; justify-content:space-between; gap:10px; font-size:13px; margin:12px 0 8px;}
+  .records-list-meta #recordsFilterNote{font-size:12px; white-space:normal; color:rgba(205,220,212,.8);}
+  .records-list .atlas-card{padding:12px; gap:11px;}
+  .records-list .atlas-grade,.records-list .atlas-time{font-size:12px;}
+  .records-list .atlas-card h4{font-size:15px;}
+  .records-list .atlas-cat{font-size:12.5px; line-height:1.6; color:rgba(205,220,212,.88);}
+  .records-list .atlas-params{font-size:12.5px; line-height:1.65; color:rgba(198,213,204,.84);}
+  .records-foot{font-size:12.5px; line-height:1.72; color:rgba(210,222,214,.84);}
+  .records-select-toggle{min-height:44px; font-size:13px;}
+  .records-select-bar{top:64px; display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:10px;}
+  .records-select-bar #recordsSelectCount{grid-column:1/-1; font-size:13px;}
+  .records-sel-btn{min-height:44px; font-size:12.5px; padding:8px 6px; white-space:nowrap;}
+
+  .atlas-hero-copy p{font-size:13px; color:rgba(214,225,218,.86);}
+  .atlas-progress{font-size:12.5px;}
+  .atlas-progress-hint{font-size:12.5px; line-height:1.65; color:rgba(210,222,214,.82);}
+  .atlas-page .atlas-cat-btn{font-size:13px;}
+  .atlas-page .atlas-search{font-size:14px;}
+  .atlas-page .atlas-chip{font-size:12.5px;}
+  .atlas-page .atlas-section-title{font-size:15px;}
+  .atlas-page .atlas-section-title span{font-size:12.5px; color:rgba(210,222,214,.8);}
+  .atlas-page .species-name,.atlas-page .guide-name{font-size:14.5px;}
+  .atlas-page .species-meta,.atlas-page .guide-meta{font-size:12px; color:rgba(205,220,212,.82);}
+  .atlas-page .species-hint,.atlas-page .guide-hint{font-size:12.5px; line-height:1.62; color:rgba(214,225,218,.88);}
+  .atlas-page .species-state,.atlas-page .guide-state{font-size:12px; color:rgba(205,220,212,.8);}
+  .atlas-page .species-card,.atlas-page .guide-card{min-height:150px; padding:12px 11px;}
+  .atlas-page .atlas-rule-box summary{font-size:13px;}
+  .atlas-page .atlas-rule{font-size:12.5px; line-height:1.75; color:rgba(210,222,214,.84);}
+
+  .workshop-eyebrow,.workshop-heading .workshop-eyebrow{font-size:11.5px;}
+  .workshop-heading p{font-size:12.5px; line-height:1.65; color:rgba(205,220,212,.82);}
+  .workshop-modal .atlas-close{font-size:13px;}
+  .workshop-modal .wallet-coin span.hud-coin-label{font-size:11.5px;}
+  .wallet-progress-head{font-size:12.5px;}
+  .wallet-progress-head b{font-size:13px;}
+  .workshop-sec .sec-index{font-size:11.5px;}
+  .workshop-sec .sec-name{font-size:14px;}
+  .workshop-sec .sec-sub{font-size:12px; color:rgba(205,220,212,.8);}
+  .workshop-modal .mode-card h3{font-size:12.5px;}
+  .craft-group-title{font-size:12px; color:rgba(205,220,212,.8);}
+  .craft-group-title span{font-size:11.5px; color:rgba(200,214,206,.74);}
+  .workshop-modal .craft-name{font-size:14px;}
+  .workshop-modal .craft-tier{font-size:11.5px; padding:1px 6px; color:rgba(210,222,214,.84);}
+  .workshop-modal .craft-price{font-size:12px;}
+  .workshop-modal .craft-desc{font-size:12px; line-height:1.6; color:rgba(205,220,212,.82);}
+  .workshop-modal .craft-card.is-expanded .craft-desc{line-height:1.72; color:rgba(214,225,218,.92);}
+  .workshop-modal .craft-action{font-size:12.5px;}
+  .workshop-rules summary{font-size:13px;}
+  .workshop-rules .atlas-rule{font-size:12.5px; line-height:1.75; color:rgba(210,222,214,.84);}
+  .confirm-card{padding:18px 15px 14px;}
+  .confirm-card h2{font-size:19px;}
+  .confirm-text{font-size:14px;}
+  .confirm-extra{font-size:12.5px;}
+  .confirm-actions{flex-direction:column-reverse;}
+  .confirm-actions button{width:100%; min-height:48px; font-size:14px;}
+}
+@media (max-width:900px) and (max-height:700px){
+  .stage{height:256px; min-height:240px;}
+}
+</style>
+<style>
+/* v1.3.4：青瓷图鉴 ↔ 制作记录互跳与返回（History 栈 + 顶部互跳按钮） */
+.records-top-actions{display:flex; align-items:center; gap:8px; flex:0 0 auto; margin-left:auto;}
+.qc-jump-btn{appearance:none; display:inline-flex; align-items:center; justify-content:center; min-height:44px; padding:8px 14px; border:1px solid rgba(180,210,195,.34); border-radius:999px; background:rgba(180,210,195,.1); color:var(--mist); font-family:inherit; font-size:13.5px; letter-spacing:.04em; line-height:1.2; white-space:nowrap; cursor:pointer; transition:border-color .18s, background .18s, color .18s;}
+.qc-jump-btn:hover{border-color:var(--celadon); background:rgba(180,210,195,.2);}
+.qc-jump-btn[hidden]{display:none !important;}
+@media (max-width:900px){
+  .records-top-actions{gap:5px;}
+  .records-top-cap{margin-left:auto;}
+  .records-top-actions{margin-left:0;}
+  .records-topbar-inner{gap:6px;}
+  .qc-jump-btn{min-height:44px; padding:8px 10px; font-size:12.5px;}
+}
+@media (max-width:600px){
+  .records-top-cap{display:none;}
+  .records-top-actions{margin-left:auto;}
+  /* 手机状态栏不截断：制作台 HUD 上下两行展示完整文字，工坊路线条让出装饰进度点 */
+  .hud{flex-direction:column; align-items:flex-start; gap:4px; padding:7px 9px 0;}
+  .hud-left,.hud-right{display:block; flex:0 0 auto; max-width:100%; padding:3px 8px; white-space:normal; overflow:visible; text-overflow:clip; text-align:left; font-size:12px; line-height:1.35;}
+  .hud-pips{display:none;}
+  .hud-resources{flex-wrap:nowrap; overflow:visible;}
+  .hud-route{flex:1 1 auto; min-width:0; padding:4px 9px 4px 5px; line-height:1.4;}
+  .workshop-entry .hud-route,#workshopScale{white-space:normal; overflow:visible; text-overflow:clip; line-height:1.4;}
+}
+
+/* v1.3.4：桌面端默认缩放字号——除注释外不小于五号（10.5pt = 14px）；注释类 ≥13px */
+@media (min-width:901px){
+  .eyebrow{font-size:13px;}
+  .atlas-open{font-size:14px;}
+  .atlas-badge{font-size:13px;}
+  .hud-brand-sub{font-size:12.5px;}
+  .hud-coin-label{font-size:14px;}
+  .hud-route,#workshopScale{font-size:14px;}
+  .workshop-open{font-size:14px;}
+  .workshop-entry .shortcut-open,.workshop-entry .shortcut-open kbd{font-size:14px;}
+  .step-btn .status,.step-btn.is-current .status{font-size:13px;}
+  .note-toggle{font-size:14px;}
+  .note .src{font-size:13px; line-height:1.75;}
+  .hud-left,.hud-right{font-size:14px;}
+  .stage-tip{font-size:14px;}
+  .tool-label{font-size:14px;}
+  .chip{font-size:14px;}
+  .dip-btn{font-size:14px;}
+  .hint{font-size:14px; line-height:1.7;}
+  .shortcut-strip{font-size:14px;}
+  .shortcut-strip b{font-size:14px;}
+  .shortcut-strip .keycap{font-size:14px; height:24px; min-width:24px;}
+  .craft-tag{font-size:13px;}
+  .kiln-sub,.kiln-preview{font-size:14px; line-height:1.6;}
+  .kiln-hint{font-size:13px; line-height:1.6;}
+  .kiln-label{font-size:14px;}
+  .kiln-label b{font-size:14px;}
+  .kiln-preview b{font-size:15px;}
+  .kiln-relight{font-size:14px;}
+  .colophon,.colophon p{font-size:13px; line-height:1.8;}
+  .ref-label{font-size:13px;}
+
+  .records-title-wrap .workshop-eyebrow{font-size:12.5px; letter-spacing:.14em;}
+  .records-title-wrap h2{font-size:24px;}
+  .records-top-cap{font-size:14px; padding:7px 14px;}
+  .records-top-cap b{font-size:15px;}
+  .atlas-close,.records-close{font-size:14px;}
+  .qc-jump-btn{font-size:14px;}
+  .atlas-hero-copy h3,.records-hero-copy h3{font-size:20px;}
+  .atlas-hero-copy p,.records-hero-copy p{font-size:14px; line-height:1.75;}
+  .atlas-progress{font-size:14px;}
+  .atlas-progress-hint{font-size:13px; line-height:1.65;}
+  .atlas-page .atlas-cat-btn,.records-modal .atlas-cat-btn{font-size:14px;}
+  .atlas-search,.records-modal .atlas-search{font-size:14px;}
+  .atlas-clear,.records-modal .atlas-clear{font-size:14px;}
+  .atlas-section-title{font-size:15.5px;}
+  .atlas-section-title span{font-size:13px; line-height:1.6;}
+  .atlas-page .species-name,.atlas-page .guide-name{font-size:15px;}
+  .atlas-page .species-meta,.atlas-page .guide-meta{font-size:14px; line-height:1.55;}
+  .atlas-page .species-hint,.atlas-page .guide-hint{font-size:13px; line-height:1.65;}
+  .atlas-page .species-state,.atlas-page .guide-state{font-size:14px;}
+  .atlas-page .atlas-chip,.records-modal .atlas-chip{font-size:14px; min-height:38px;}
+  .atlas-chip-count{font-size:13px;}
+  .atlas-rule-box summary,.workshop-rules summary{font-size:14px;}
+  .atlas-rule-box summary span{font-size:13px;}
+  .atlas-rule,.workshop-rules .atlas-rule{font-size:13px; line-height:1.8;}
+  .atlas-empty{font-size:14px;}
+  .atlas-more,.records-modal .atlas-more{font-size:14px;}
+
+  .records-cap-line{font-size:14px;}
+  .records-cap-block p,#recordsCapHint{font-size:13px; line-height:1.65;}
+  .records-expand{font-size:14px;}
+  .records-expand-cost{font-size:14px;}
+  .records-list-head{font-size:14px;}
+  .records-list-meta #recordsFilterNote,.records-list-head span:last-child{font-size:13px;}
+  .records-select-toggle,.records-sel-btn{font-size:14px;}
+  .records-select-bar #recordsSelectCount{font-size:14px;}
+  .records-list .atlas-grade,.records-list .atlas-time{font-size:14px;}
+  .records-list .atlas-card h4{font-size:16px;}
+  .records-list .atlas-cat{font-size:14px; line-height:1.6;}
+  .records-list .atlas-params{font-size:14px; line-height:1.65;}
+  .records-foot{font-size:13px; line-height:1.75;}
+  .records-toast{font-size:14px;}
+
+  .workshop-heading .workshop-eyebrow{font-size:12.5px; letter-spacing:.18em;}
+  .workshop-heading h2{font-size:22px;}
+  .workshop-heading p{font-size:14px; line-height:1.65; max-width:52ch;}
+  .workshop-modal .atlas-close{font-size:14px; min-height:40px;}
+  .workshop-modal .wallet-coin span.hud-coin-label,.wallet-coin-label{font-size:14px;}
+  .workshop-modal .wallet-coin .hud-coin b{font-size:20px;}
+  .workshop-modal .wallet-coin .wallet-hint{font-size:12.5px;}
+  .wallet-progress-head{font-size:14px;}
+  .wallet-progress-head b{font-size:15px;}
+  .workshop-sec .sec-index{font-size:12.5px; width:30px; height:22px;}
+  .workshop-sec .sec-name{font-size:16px;}
+  .workshop-sec .sec-sub{font-size:13px;}
+  .workshop-modal .mode-card{padding:10px 8px;}
+  .workshop-modal .mode-card h3{font-size:14px;}
+  .craft-group-title{font-size:13px;}
+  .craft-group-title span{font-size:12.5px;}
+  .workshop-modal .craft-card{grid-template-columns:42px minmax(0,1fr) auto; column-gap:10px; row-gap:2px; padding:9px 10px; border-radius:13px;}
+  .workshop-modal .craft-ico{width:40px; height:40px;}
+  .workshop-modal .craft-ico img{width:32px; height:32px;}
+  .workshop-modal .craft-name{font-size:15px;}
+  .workshop-modal .craft-tier{font-size:14px; padding:0 6px;}
+  .workshop-modal .craft-price{font-size:14px;}
+  .workshop-modal .craft-desc{font-size:14px; line-height:1.6; -webkit-line-clamp:2; color:rgba(205,220,212,.68);}
+  .workshop-modal .craft-card.is-expanded .craft-desc{-webkit-line-clamp:unset;}
+  .workshop-modal .craft-action{font-size:14px; min-width:118px; min-height:40px; padding:7px 12px;}
+  .workshop-modal .craft-card.is-locked .craft-action{min-width:118px;}
+
+  .shortcut-modal .atlas-head p{font-size:14px; line-height:1.7;}
+  .shortcut-panel .atlas-close{font-size:14px;}
+  .shortcut-item{font-size:14px; line-height:1.6;}
+  .shortcut-sep{font-size:14px;}
+  .shortcut-note{font-size:13px; line-height:1.8;}
+  .keycap{font-size:14px;}
+
+  .confirm-eyebrow{font-size:12.5px;}
+  .confirm-text{font-size:14.5px;}
+  .confirm-extra{font-size:13px;}
+  .confirm-actions button{font-size:14px;}
+}
+
+/* ---------- v1.3.5：平台嵌入顶栏与遮挡避让 ---------- */
+/* 当页面被嵌入文档预览并被注入固定顶栏时，平台会给 <html> 设置 padding-top；主文档会自动下移，
+   但 position:fixed 的弹层不继承 html padding，需按 --platform-top 同步下移并扣减可用高度。 */
+html[data-platform-top]:not(.has-window-info) .atlas-modal{
+  top:var(--platform-top,0px);
+}
+html[data-platform-top]:not(.has-window-info) .confirm-modal{
+  top:var(--platform-top,0px);
+}
+html[data-platform-top]:not(.has-window-info) .atlas-page .atlas-panel,
+html[data-platform-top]:not(.has-window-info) .records-panel{
+  height:calc(100vh - var(--platform-top,0px));
+  height:calc(100dvh - var(--platform-top,0px));
+}
+html[data-platform-top]:not(.has-window-info) .confirm-card{
+  max-height:calc(100vh - var(--platform-top,0px) - 36px);
+  max-height:calc(100dvh - var(--platform-top,0px) - 36px);
+}
+html[data-platform-top]:not(.has-window-info) .atlas-modal:not(.records-modal) .atlas-panel{
+  max-height:min(88vh,100%);
+}
+html[data-platform-top]:not(.has-window-info) .workshop-modal .workshop-panel{
+  height:calc(100vh - var(--platform-top,0px));
+  height:calc(100dvh - var(--platform-top,0px));
+  max-height:calc(100vh - var(--platform-top,0px));
+  max-height:calc(100dvh - var(--platform-top,0px));
+}
+@media (max-width:900px){
+  html[data-platform-top]:not(.has-window-info) .workshop-modal .workshop-panel{
+    height:min(88vh,calc(100vh - var(--platform-top,0px)));
+    height:min(88dvh,calc(100dvh - var(--platform-top,0px)));
+    max-height:min(88vh,calc(100vh - var(--platform-top,0px)));
+    max-height:min(88dvh,calc(100dvh - var(--platform-top,0px)));
+  }
+}
+@media (max-height:620px){
+  html[data-platform-top]:not(.has-window-info) .workshop-modal .workshop-panel{
+    height:calc(100vh - var(--platform-top,0px));
+    height:calc(100dvh - var(--platform-top,0px));
+    max-height:calc(100vh - var(--platform-top,0px));
+    max-height:calc(100dvh - var(--platform-top,0px));
+  }
+}
+
+/* ---------- v1.3.8：移动端页头两行排布，避免图鉴/记录按钮压住标题 ---------- */
+@media (max-width:900px){
+  .masthead{flex-wrap:wrap; row-gap:9px;}
+  .masthead-copy{padding-right:0; flex:1 1 0;}
+  .masthead-actions{position:static; transform:none; width:100%; margin:0; gap:8px; justify-content:flex-end;}
+  .masthead-actions .atlas-open{flex:1 1 0; justify-content:center; min-height:44px; padding:8px 10px; font-size:13px; gap:6px; letter-spacing:.02em;}
+}
+
+/* ---------- v1.3.11：堆塑位置、贴花样式、多次施釉分层与工艺互斥标记 ---------- */
+.dusu-controls{display:flex; flex:1 1 280px; flex-wrap:wrap; align-items:center; gap:7px 14px}
+.dusu-range{display:inline-flex; align-items:center; gap:7px; font-size:14px; color:var(--dim); white-space:nowrap}
+.dusu-range input[type="range"]{width:104px; height:24px; accent-color:var(--celadon); cursor:pointer}
+.dusu-range b{font-weight:500; min-width:34px; color:var(--celadon); font-variant-numeric:tabular-nums}
+.dusu-range input[type="range"]:focus-visible{outline:2px solid var(--celadon); outline-offset:3px; border-radius:6px}
+.applique-tools{display:flex; flex:1 1 auto; flex-wrap:wrap; align-items:center; gap:6px 12px}
+.applique-sub{font-size:14px; color:var(--faint); letter-spacing:.06em}
+.craft-tag.is-conflict{opacity:.74; border-color:rgba(226,192,132,.42); color:#e8c891; border-style:dashed}
+.craft-tag.is-conflict::after{content:"互斥"; font-size:12px; margin-left:5px; padding:0 4px; border:1px solid currentColor; border-radius:999px; line-height:1.45}
+.craft-conflict-note{display:inline-flex; align-items:center; padding:2px 8px; border:1px dashed rgba(226,192,132,.46); border-radius:999px; color:#e8c891; background:rgba(226,192,132,.06); font-size:13px; letter-spacing:.02em; line-height:1.55}
+.workshop-modal .craft-conflict{font-size:12px; padding:1px 6px; border:1px dashed rgba(226,192,132,.5); border-radius:999px; color:#e8c891; background:rgba(226,192,132,.06); letter-spacing:.02em; white-space:nowrap}
+.workshop-modal .craft-card.is-conflict-standby{border-color:rgba(226,192,132,.32)}
+.workshop-modal .craft-card.is-conflict-standby .craft-price{color:#e8c891}
+.glaze-mode-note{display:inline-flex; align-items:center; padding:3px 9px; border:1px dashed rgba(226,192,132,.5); border-radius:999px; color:#e8c891; background:rgba(226,192,132,.07); font-size:13px; line-height:1.5}
+.dip-btn.is-conflict{border-style:dashed; border-color:rgba(226,192,132,.55)}
+@media (max-width:900px){
+  .dusu-controls{flex:1 1 100%; width:100%; gap:6px 12px}
+  .dusu-range{flex:1 1 100%}
+  .dusu-range input[type="range"]{flex:1 1 auto; width:auto; min-width:88px; min-height:44px}
+  .applique-tools{flex:1 1 100%}
+  .craft-conflict-note{font-size:12.5px}
+  .glaze-mode-note{font-size:12.5px; flex:1 1 100%}
+}
+/* ---------- v1.4：工序/装饰双线、铁料点彩、贴花三步与泥条弦带模板 ---------- */
+.craft-tag-group{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.craft-tag-group + .craft-tag-group{padding-left:10px;border-left:1px solid rgba(169,201,187,.18)}
+.craft-tag-group b{font-size:12px;color:var(--faint);font-weight:500;letter-spacing:.08em}
+.dot-compose{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:6px 12px}
+.lab-note{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:13px;color:var(--faint);border:1px dashed rgba(169,201,187,.26);border-radius:10px;padding:4px 8px;max-width:100%}
+.lab-note summary{cursor:pointer;min-height:32px;line-height:32px;list-style:none;color:var(--dim);white-space:nowrap}
+.lab-note summary::-webkit-details-marker{display:none}
+.lab-note summary::after{content:" ▾";color:var(--faint)}
+.lab-note[open] summary::after{content:" ▴"}
+.lab-note[open]{flex:1 1 100%;padding:8px 10px}
+.lab-note .chips{gap:5px}
+.lab-note .chip{min-height:34px;font-size:12.5px;padding:4px 9px}
+.applique-steps{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap}
+.applique-steps .chip[disabled]{opacity:.45;cursor:not-allowed}
+.applique-step-note{font-size:13px;color:var(--dim);flex:1 1 100%;line-height:1.5}
+.dot-pigment .chip.active::before{content:"铁";font-size:11px;margin-right:4px;opacity:.7}
+.dot-pigment [data-dot-pigment="copper"].active::before{content:"铜"}
+.workshop-modal .craft-card.is-process{border-left:2px solid rgba(143,184,164,.36)}
+.guide-tag-sub{font-size:12px;color:var(--faint);margin-left:4px}
+@media (max-width:900px){
+  .dot-compose,.applique-tools{flex:1 1 100%;width:100%}
+  .lab-note{flex:1 1 100%}
+  .lab-note summary{min-height:44px;line-height:44px}
+  .craft-tag-group{width:100%}
+  .craft-tag-group + .craft-tag-group{padding-left:0;border-left:0;padding-top:5px;border-top:1px solid rgba(169,201,187,.16)}
+  .applique-steps .chip{min-height:44px}
+}
+</style>
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+
+<main class="page">
+  <header class="masthead">
+    <div class="seal" aria-hidden="true"><span>青</span><span>瓷</span></div>
+    <div class="masthead-copy">
+      <p class="eyebrow">龙泉青瓷 · 数字工坊</p>
+      <h1>一抔土，一泓青</h1>
+      <p class="lede">在浏览器里亲手做一只青瓷瓶：拉坯、刻花、施釉、烧制，每一步都即时成形。</p>
+    </div>
+    <div class="masthead-actions" aria-label="图鉴与记录入口">
+      <button class="atlas-open" id="atlasOpen" type="button" aria-haspopup="dialog" aria-controls="atlasModal" aria-keyshortcuts="A"><span class="entry-full">青瓷图鉴</span><span class="entry-short">图鉴</span> <span class="atlas-badge" id="atlasCount">0</span></button>
+      <button class="atlas-open records-open" id="recordsOpen" type="button" aria-haspopup="dialog" aria-controls="recordsModal"><span class="entry-full">制作记录</span><span class="entry-short">记录</span> <span class="atlas-badge" id="recordsBadge">0</span></button>
+    </div>
+  </header>
+
+  <div class="workshop-entry" id="workshopEntry">
+    <div class="workshop-entry-main">
+      <span class="coin-mark" aria-hidden="true">币</span>
+      <span class="hud-brand">
+        <span class="workshop-entry-title">青瓷工坊</span>
+        <span class="hud-brand-sub">五步成器 · 八艺解锁</span>
+      </span>
+    </div>
+    <div class="hud-resources">
+      <span class="hud-coin"><span class="hud-coin-label">铜币</span><b id="coinInline">0</b></span>
+      <span class="workshop-entry-scale hud-route">
+        <img id="workshopRouteIcon" src="assets/icons/route_jingdian.webp" alt="" width="22" height="22">
+        <span id="workshopScale">经典五步 · 工序 0/2 · 装饰 0/6</span>
+      </span>
+      <span class="hud-pips" id="hudPips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+    </div>
+    <div class="workshop-actions">
+      <button class="shortcut-open" type="button" id="shortcutOpen" aria-haspopup="dialog" aria-controls="shortcutModal" aria-keyshortcuts="F1 ?" title="查看键盘快捷键">快捷键 <kbd>?</kbd></button>
+      <button class="workshop-open" type="button" id="workshopOpen" aria-haspopup="dialog" aria-controls="workshopModal" aria-keyshortcuts="W">玩法与工艺</button>
+    </div>
+  </div>
+
+  <div class="workspace">
+    <aside class="rail" aria-label="制作步骤与说明">
+      <ol class="steps" id="steps">
+        <li><button class="step-btn" type="button" data-step="0"><span class="num step-ico"><img src="assets/icons/step_lapei.webp" alt="" width="36" height="36"></span><span class="label">拉坯</span><span class="status"></span></button></li>
+        <li><button class="step-btn" type="button" data-step="1"><span class="num step-ico"><img src="assets/icons/step_kehua.webp" alt="" width="36" height="36"></span><span class="label">刻花</span><span class="status"></span></button></li>
+        <li><button class="step-btn" type="button" data-step="2"><span class="num step-ico"><img src="assets/icons/step_shiyou.webp" alt="" width="36" height="36"></span><span class="label">施釉</span><span class="status"></span></button></li>
+        <li><button class="step-btn" type="button" data-step="3"><span class="num step-ico"><img src="assets/icons/step_shaozhi.webp" alt="" width="36" height="36"></span><span class="label">烧制</span><span class="status"></span></button></li>
+        <li><button class="step-btn" type="button" data-step="4"><span class="num step-ico"><img src="assets/icons/step_chengqi.webp" alt="" width="36" height="36"></span><span class="label">成器</span><span class="status"></span></button></li>
+      </ol>
+
+      <section class="note" id="notePanel" aria-live="polite">
+        <div class="note-head">
+          <h2 id="noteTitle">拉坯，把泥立在轮心</h2>
+          <button class="note-toggle" id="noteToggle" type="button" aria-expanded="true" aria-controls="noteBodyWrap">收起</button>
+        </div>
+        <div class="note-body" id="noteBodyWrap">
+          <p id="noteBody"></p>
+          <dl class="stats" id="stats" hidden></dl>
+          <p class="src" id="noteSrc"></p>
+        </div>
+      </section>
+    </aside>
+
+    <section class="stage-col" aria-label="制作台">
+      <div class="stage" id="stage" data-interactive="false">
+        <canvas id="vaseCanvas" aria-label="青瓷制作台：可在瓶身上拖动塑形或刻划，使用下方按钮推进制作流程"></canvas>
+        <div class="hud" aria-hidden="true">
+          <span class="hud-left" id="hudLeft">第一步 · 拉坯</span>
+          <span class="hud-right" id="hudRight"></span>
+        </div>
+        <div class="stage-tip" id="stageTip" hidden></div>
+        <div class="bisque-glow" aria-hidden="true"></div>
+        <div class="bisque-toast" id="bisqueToast" aria-live="polite"></div>
+        <div class="fallback" id="fallback" hidden>
+          <svg viewBox="0 0 120 150" aria-hidden="true">
+            <path d="M38 14 h44 v8 q-6 6 -5 16 q2 30 16 56 q12 22 -6 40 h-54 q-18 -18 -6 -40 q14 -26 16 -56 q1 -10 -5 -16 z" fill="#9fc2b4"/>
+            <path d="M38 14 h44 v8 h-44 z" fill="#c8ddd3"/>
+            <ellipse cx="60" cy="134" rx="36" ry="7" fill="#73978a"/>
+          </svg>
+          <p>这个浏览器没能启用 Canvas 绘制，制作台暂不可交互。换用新版 Chrome、Edge 或 Safari 即可体验。</p>
+        </div>
+      </div>
+
+      <div class="console" id="console">
+      <div class="tools" id="tools">
+        <div class="toolrow" data-tools="throw" hidden>
+          <span class="tool-label">参照器形</span>
+          <div class="chips">
+            <button class="chip" type="button" data-preset="cylinder">直筒</button>
+            <button class="chip" type="button" data-preset="meiping">梅瓶</button>
+            <button class="chip" type="button" data-preset="yuhuchun">玉壶春</button>
+            <button class="chip" type="button" data-preset="gu">鼓腹</button>
+          </div>
+        </div>
+
+        <div class="toolrow" data-tools="throw" id="dusuRow" hidden>
+          <span class="tool-label">泥条弦带</span>
+          <div class="dusu-controls">
+            <div class="chips" id="dusuTemplateChips" role="group" aria-label="堆贴模板">
+              <button class="chip active" type="button" data-dusu-template="bands" aria-pressed="true">泥条弦带</button>
+              <button class="chip" type="button" data-dusu-template="ear" aria-pressed="false">兽面耳挂环</button>
+            </div>
+            <div class="dusu-controls" id="dusuBandTools">
+              <label class="dusu-range">上道弦带 <input type="range" id="dusuBand0" min="16" max="78" step="1" value="30" aria-label="上道泥条弦带位置"> <b id="dusuBand0Val">30%</b></label>
+              <label class="dusu-range">下道弦带 <input type="range" id="dusuBand1" min="24" max="86" step="1" value="62" aria-label="下道泥条弦带位置"> <b id="dusuBand1Val">62%</b></label>
+            </div>
+          </div>
+        </div>
+
+        <div class="toolrow" data-tools="carve" hidden>
+          <span class="tool-label">刻划装饰</span>
+          <div class="chips">
+            <button class="chip" type="button" data-carve="lotus">莲瓣纹</button>
+            <button class="chip" type="button" data-carve="line">弦纹</button>
+            <button class="chip" type="button" data-carve="free">自由刻划</button>
+            <button class="chip" type="button" data-carve="print" data-craft-chip="yinhua" hidden>印花</button>
+            <button class="chip" type="button" data-carve="applique" data-craft-chip="tiehua" hidden>贴花</button>
+            <button class="chip" type="button" data-carve="dot" data-craft-chip="diancai" hidden>点彩</button>
+            <button class="chip quiet" type="button" data-carve="clear">清空纹饰</button>
+          </div>
+        </div>
+
+        <div class="toolrow" data-tools="carve" id="dotColorRow" hidden>
+          <span class="tool-label">点彩铁料</span>
+          <div class="dot-compose">
+            <div class="chips dot-pigment" id="dotPigmentChips" role="group" aria-label="点彩铁料">
+              <button class="chip" type="button" data-dot-pigment="light" aria-pressed="false">紫金土·淡</button>
+              <button class="chip active" type="button" data-dot-pigment="mid" aria-pressed="true">紫金土·中</button>
+              <button class="chip" type="button" data-dot-pigment="strong" aria-pressed="false">紫金土·浓</button>
+              <button class="chip" type="button" data-dot-pigment="copper" aria-pressed="false">铜红·实验</button>
+            </div>
+            <div class="chips" id="dotLayerChips" role="group" aria-label="点彩层位">
+              <button class="chip active" type="button" data-dot-layer="over" aria-pressed="true">釉上</button>
+              <button class="chip" type="button" data-dot-layer="under" aria-pressed="false">釉下·实验</button>
+            </div>
+            <details class="lab-note" id="dotLab">
+              <summary>窑火实验</summary>
+              <div class="chips dot-swatches" id="dotColorChips">
+                <button class="dot-swatch active" type="button" data-dot-color="#8c4a27" style="--sw:#8c4a27" title="赭石" aria-label="赭石" aria-pressed="true"></button>
+                <button class="dot-swatch" type="button" data-dot-color="#b43c2c" style="--sw:#b43c2c" title="朱砂" aria-label="朱砂" aria-pressed="false"></button>
+                <button class="dot-swatch" type="button" data-dot-color="#c49a3a" style="--sw:#c49a3a" title="石黄" aria-label="石黄" aria-pressed="false"></button>
+                <button class="dot-swatch" type="button" data-dot-color="#4d7b5e" style="--sw:#4d7b5e" title="石绿" aria-label="石绿" aria-pressed="false"></button>
+                <button class="dot-swatch" type="button" data-dot-color="#385e86" style="--sw:#385e86" title="青金" aria-label="青金" aria-pressed="false"></button>
+                <button class="dot-swatch" type="button" data-dot-color="#6e4a72" style="--sw:#6e4a72" title="紫金" aria-label="紫金" aria-pressed="false"></button>
+                <button class="dot-swatch" type="button" data-dot-color="#2b2c2a" style="--sw:#2b2c2a" title="墨黑" aria-label="墨黑" aria-pressed="false"></button>
+              </div>
+              <span class="dot-color-tools">
+                <label class="dot-color-pick" title="自定义颜色"><input type="color" id="dotColorInput" value="#8c4a27" aria-label="自定义点彩颜色"></label>
+                <input class="dot-color-hex" id="dotColorHex" type="text" value="#8C4A27" maxlength="7" autocomplete="off" spellcheck="false" aria-label="点彩颜色十六进制">
+              </span>
+            </details>
+          </div>
+        </div>
+
+        <div class="toolrow" data-tools="carve" id="appliqueRow" hidden>
+          <span class="tool-label">贴花三步</span>
+          <div class="applique-tools">
+            <div class="chips applique-steps" id="appliqueStepChips" role="group" aria-label="贴花步骤">
+              <button class="chip" type="button" data-applique-step="1">① 压印泥片</button>
+              <button class="chip" type="button" data-applique-step="2" disabled>② 修边压实</button>
+              <button class="chip" type="button" data-applique-step="3" disabled>③ 贴合瓶腹</button>
+            </div>
+            <span class="applique-sub">样式</span>
+            <div class="chips" id="appliqueStyleChips" role="group" aria-label="贴花花片样式">
+              <button class="chip active" type="button" data-applique-style="rosette" aria-pressed="true">团花</button>
+              <button class="chip" type="button" data-applique-style="lotus" aria-pressed="false">莲瓣</button>
+              <button class="chip" type="button" data-applique-style="chrysanthemum" aria-pressed="false">菊花</button>
+            </div>
+            <span class="applique-sub">呈色</span>
+            <div class="chips" id="appliqueColorChips" role="group" aria-label="贴花呈色">
+              <button class="chip active" type="button" data-applique-color="sameGlaze" aria-pressed="true">同釉</button>
+              <button class="chip" type="button" data-applique-color="loutai" aria-pressed="false">露胎</button>
+              <button class="chip" type="button" data-applique-color="zijin" aria-pressed="false">紫金土</button>
+            </div>
+            <details class="lab-note" id="appliqueLab">
+              <summary>窑火实验</summary>
+              <div class="chips"><button class="chip" type="button" data-applique-color="experimentalWhite" aria-pressed="false">素白（实验）</button></div>
+            </details>
+            <span class="applique-step-note" id="appliqueStepNote">先压印泥片，再修边压实，最后贴到干湿度相近的瓶腹。</span>
+          </div>
+        </div>
+
+        <div class="toolrow" data-tools="glaze" hidden>
+          <span class="tool-label">釉色</span>
+          <div class="chips" id="glazeChips">
+            <button class="chip" type="button" data-glaze="fenqing">粉青</button>
+            <button class="chip" type="button" data-glaze="meiziqing">梅子青</button>
+            <button class="chip" type="button" data-glaze="tianqing">天青</button>
+            <button class="chip" type="button" data-glaze="yuebai">月白</button>
+            <button class="chip" type="button" data-glaze="mihuang">米黄开片</button>
+          </div>
+          <button class="dip-btn" type="button" id="dipBtn" aria-keyshortcuts="Space" title="按住浸釉（施釉时也可按住空格）"><span class="dot" aria-hidden="true"></span><span id="dipLabel">按住浸釉</span></button>
+          <button class="dip-btn brush-clear" type="button" id="brushClear" hidden>重涂露胎</button>
+          <span class="glaze-mode-note" id="glazeModeNote" hidden></span>
+        </div>
+
+        <div class="toolrow" data-tools="glaze" hidden>
+          <span class="tool-label">釉层厚薄</span>
+          <div class="chips" id="thickChips">
+            <button class="chip" type="button" data-thick="0.4">薄釉 0.4 mm</button>
+            <button class="chip" type="button" data-thick="0.8">中釉 0.8 mm</button>
+            <button class="chip" type="button" data-thick="1.2">厚釉 1.2 mm</button>
+          </div>
+          <span class="hint" id="duociHint" hidden></span>
+        </div>
+
+        <div class="toolrow toolrow-panel" data-tools="fire" hidden>
+          <div class="kiln-panel" id="kilnPanel">
+            <div class="kiln-head">
+              <span class="kiln-title">窑火控制</span>
+              <span class="kiln-sub" id="kilnSub">先调炉温与气氛，再点火；出窑成相由釉料和火候共同决定。</span>
+              <button class="kiln-relight" type="button" id="kilnRelight" hidden>重新入窑</button>
+            </div>
+            <div class="kiln-grid">
+              <label class="kiln-field">
+                <span class="kiln-label">最高窑温 <b id="tempVal">1240°C</b></span>
+                <input class="kiln-range" type="range" id="tempRange" min="1160" max="1320" step="5" value="1240" aria-label="最高窑温">
+                <span class="kiln-hint" id="tempHint"></span>
+              </label>
+              <label class="kiln-field">
+                <span class="kiln-label">还原程度 <b id="redVal">85%</b></span>
+                <input class="kiln-range" type="range" id="redRange" min="0" max="100" step="1" value="85" aria-label="还原程度">
+                <span class="kiln-hint" id="redHint"></span>
+              </label>
+              <label class="kiln-field">
+                <span class="kiln-label">高温保温 <b id="soakVal">2.0 h</b></span>
+                <input class="kiln-range" type="range" id="soakRange" min="0" max="4" step="0.5" value="2" aria-label="高温保温时长">
+                <span class="kiln-hint" id="soakHint"></span>
+              </label>
+              <label class="kiln-field">
+                <span class="kiln-label">冷却速度 <b id="coolVal">缓冷</b></span>
+                <input class="kiln-range" type="range" id="coolRange" min="0" max="100" step="5" value="78" aria-label="冷却速度">
+                <span class="kiln-hint" id="coolHint"></span>
+              </label>
+            </div>
+            <div class="kiln-preview" aria-live="polite">
+              <span class="kiln-dot" id="kilnDot"></span>
+              <span>预计成相 <b id="kilnPreviewName">粉青</b></span>
+              <span class="kiln-preview-sub" id="kilnPreviewSub"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="craft-tags" id="craftTags" hidden></div>
+
+      <div class="actionbar">
+        <button class="btn ghost" type="button" id="btnBack" aria-keyshortcuts="ArrowLeft B" title="上一步（← 或 B）">上一步</button>
+        <button class="btn ghost skip" type="button" id="btnSkip" title="跳过当前工序" hidden>跳过</button>
+        <p class="hint" id="hint" aria-live="polite"></p>
+        <button class="btn ghost" type="button" id="btnSave" aria-keyshortcuts="S" title="保存图片（S）" hidden>保存图片</button>
+        <button class="btn primary" type="button" id="btnNext" aria-keyshortcuts="ArrowRight N" title="下一步 / 主操作（→ 或 N）">完成拉坯</button>
+      </div>
+      </div>
+
+      <p class="shortcut-strip" id="shortcutStrip" aria-label="键盘快捷键提示">
+        <span><b>键盘</b></span>
+        <span><kbd class="keycap">1</kbd>–<kbd class="keycap">5</kbd> 跳转步骤</span>
+        <span><kbd class="keycap">←</kbd> / <kbd class="keycap">→</kbd> 上一步 / 下一步</span>
+        <span><kbd class="keycap wide">空格</kbd> 按住浸釉</span>
+        <span><kbd class="keycap">A</kbd> 图鉴</span>
+        <span><kbd class="keycap">W</kbd> 玩法与工艺</span>
+        <span><kbd class="keycap">?</kbd> 全部快捷键</span>
+      </p>
+    </section>
+  </div>
+
+  <footer class="colophon">
+    <p><span class="ref-label">资料参考</span>《龙泉青瓷志》第四章「青瓷生产」（教师资料：书页 136–140、151–152，烧成六阶、釉层与开片控制）；第 3 册课程图表（釉色 10 色与「风格→釉色→造型→装饰」四层读法）；中国非物质文化遗产网《龙泉青瓷烧制技艺》；故宫博物院《宋元明时期龙泉窑青瓷胎釉成分》（宋元龙泉窑青瓷烧成温度约 1220–1310℃）；人民日报《龙泉 千峰翠色入瓷来》（2022-11-25）。</p>
+    <p>画面由浏览器实时绘制，器形比例、施釉与窑火过程经过简化，仅作工艺演示，不作文物测图；窑火—成相映射为据志书数据复原的规则模型。</p>
+  </footer>
+</main>
+
+<div class="records-toast skip-toast" id="skipToast" role="status" aria-live="polite" hidden></div>
+
+<div class="atlas-modal records-modal atlas-page" id="atlasModal" hidden role="dialog" aria-modal="true" aria-labelledby="atlasTitle">
+  <div class="records-panel atlas-panel">
+    <div class="records-topbar atlas-topbar">
+      <div class="records-topbar-inner">
+        <div class="records-title-wrap">
+          <p class="workshop-eyebrow">CELADON ATLAS · 釉相谱录</p>
+          <h2 id="atlasTitle">青瓷图鉴</h2>
+        </div>
+        <div class="records-top-cap atlas-top-cap">已集釉相 <b id="atlasSpeciesCount">0 / 10</b></div>
+        <div class="records-top-actions">
+          <button class="qc-jump-btn" id="atlasToRecords" type="button">制作记录</button>
+          <button class="atlas-close records-close" id="atlasClose" type="button" data-atlas-close>关闭</button>
+        </div>
+      </div>
+    </div>
+    <div class="atlas-page-body">
+      <section class="atlas-hero">
+        <div class="atlas-hero-copy">
+          <h3>按四层读法，把青瓷的釉相慢慢收齐</h3>
+          <p>按第 3 册「风格 → 釉色 → 造型 → 装饰」四层读法归类；点选已集釉相可查看制作记录，未集条目给出志书里的呈色条件。自己的出窑记录请到顶栏「制作记录」查看。</p>
+        </div>
+        <div class="atlas-progress-block">
+          <div class="atlas-progress"><span>釉相收集进度</span><div class="atlas-bar" aria-hidden="true"><span id="atlasBarFill"></span></div></div>
+          <p class="atlas-progress-hint">已集釉色可点开对应制作记录；未集条目仍可阅读呈色条件。</p>
+        </div>
+      </section>
+      <div class="atlas-controls">
+        <div class="atlas-tools">
+          <div class="atlas-cats" id="atlasCats" role="tablist" aria-label="谱录分类"></div>
+          <label class="atlas-search-wrap">
+            <span class="atlas-search-icon" aria-hidden="true"></span>
+            <input class="atlas-search" id="atlasSearch" type="search" autocomplete="off" placeholder="搜釉色、器形、工艺或品级" aria-label="检索图鉴谱录">
+          </label>
+          <button class="atlas-clear" id="atlasClear" type="button" hidden>清除筛选</button>
+        </div>
+        <div class="atlas-chips" id="atlasChips" hidden></div>
+      </div>
+      <div class="atlas-section-title" id="atlasSpeciesTitle">十色釉相谱 <span>点选已集釉色可查看制作记录；未集条目给出志书里的呈色条件</span></div>
+      <div class="species-grid" id="speciesGrid"></div>
+      <div class="atlas-section-title" id="atlasGuideTitle" hidden></div>
+      <div class="guide-grid" id="atlasGuideGrid" hidden></div>
+      <div class="atlas-all-sections" id="atlasAllSections" hidden></div>
+      <div class="atlas-empty" id="atlasEmpty" hidden></div>
+      <details class="atlas-rule-box">
+        <summary>命名与分类规则 <span>展开查看完整说明</span></summary>
+        <p class="atlas-rule"><b>命名规则：</b>基础名为「龙泉窑 · 风格 + 釉色 + 开片 + 工艺 + 器形」；每多一项装饰或工艺，名字就多一枚卡牌式工艺印记（点彩=星斑、露胎=赭足、印花=菱花、贴花=团花、素烧=素骨、多次施釉=三浸、泥条弦带=弦带、兽面耳挂环=兽面、镂空=透影）。2 项起在名前加【印记】，并按复杂程度追加「藏锋」（2–3 项）、「叠翠」（4–5 项）、「千峰」（6–7 项）、「万釉」（8 项以上）雅号。<b>开片表现：</b>冰裂、鱼子、大片等均以釉面自然龟裂的细线网络呈现，线条细如发丝，独立于胎面刻纹。<b>点彩选色：</b>点彩默认用紫金土淡/中/浓三档含铁彩料，轻点瓶身最多 20 点（手机 16 点），烧成呈褐彩；釉上与釉下会改变斑点的晕散和高光遮挡。旧七色盘与自定义颜色收进「窑火实验」。<b>露胎手绘：</b>启用「露胎」后，施釉阶段可像柳叶笔一样在瓶身拖出闭合圈，圈内上釉、圈外留白，至少上釉 55% 才能完成；也可先「整瓶浸釉」再擦釉留白。留白比例会进入成相与评分，烧成后露出赭红胎骨；不再与素烧、多次施釉互斥。<b>分类与检索：</b>可按釉色、器形、工艺、品级与路线阅读谱录；个人出窑记录、容量与扩容见顶栏「制作记录」。</p>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div class="atlas-modal records-modal" id="recordsModal" hidden role="dialog" aria-modal="true" aria-labelledby="recordsTitle">
+  <div class="records-panel">
+    <div class="records-topbar">
+      <div class="records-topbar-inner">
+        <div class="records-title-wrap">
+          <p class="workshop-eyebrow">KILN LOG · 出窑记录</p>
+          <h2 id="recordsTitle">制作记录</h2>
+        </div>
+        <div class="records-top-cap" aria-live="polite">已收录 <b id="recordsCapNum">0</b> <span>/</span> <b id="recordsCapMax">24</b></div>
+        <div class="records-top-actions">
+          <button class="qc-jump-btn" id="recordsToAtlas" type="button">青瓷图鉴</button>
+          <button class="atlas-close records-close" id="recordsClose" type="button">关闭</button>
+        </div>
+      </div>
+    </div>
+    <div class="records-body">
+      <section class="records-hero">
+        <div class="records-hero-copy">
+          <h3>每一只出窑的瓶子都留在这里</h3>
+          <p>含珍品、佳作、普品与窑病件；按釉色、器形、工艺、品级、路线或时间筛选，记录保存在本机浏览器。</p>
+        </div>
+        <div class="records-cap-block">
+          <div class="records-cap-line"><span class="records-cap-label"><span class="kiln-store-icon kiln-store-mini" aria-hidden="true"></span>收录容量</span><b id="recordsCapText">0 / 24</b></div>
+          <div class="records-cap-bar" aria-hidden="true"><span id="recordsCapFill"></span></div>
+          <p id="recordsCapHint">初始可存 24 件；花 100 铜币完成仓库扩容后可收录至 200 件，全部记录可检索。</p>
+        </div>
+        <button class="records-expand" id="recordsExpand" type="button" aria-describedby="recordsCapHint"><span class="kiln-store-icon" aria-hidden="true"></span><span class="records-expand-text">仓库扩容</span><span class="records-expand-cost">100 铜币</span></button>
+      </section>
+      <div class="records-tools">
+        <label class="atlas-search-wrap records-search-wrap">
+          <span class="atlas-search-icon" aria-hidden="true"></span>
+          <input class="atlas-search" id="recordsSearch" type="search" autocomplete="off" placeholder="搜索器名、釉色、器形、工艺或日期" aria-label="检索制作记录">
+        </label>
+        <button class="atlas-clear" id="recordsClear" type="button" hidden>清除筛选</button>
+      </div>
+      <div class="records-cats" id="recordsCats" role="tablist" aria-label="制作记录筛选"></div>
+      <div class="atlas-chips" id="recordsChips" hidden></div>
+      <div class="records-list-head">
+        <div class="records-list-meta"><span id="recordsListCount">共 0 件</span><span id="recordsFilterNote"></span></div>
+        <button class="records-select-toggle" id="recordsSelectToggle" type="button" aria-pressed="false" hidden>批量选择</button>
+      </div>
+      <div class="records-select-bar" id="recordsSelectBar" hidden>
+        <span id="recordsSelectCount">已选 0 件</span>
+        <button class="records-sel-btn" id="recordsSelectAll" type="button">全选筛选结果</button>
+        <button class="records-sel-btn is-danger" id="recordsDiscardBtn" type="button" disabled>弃置</button>
+        <button class="records-sel-btn is-primary" id="recordsSelectDone" type="button">完成</button>
+      </div>
+      <div class="records-list" id="recordsList"></div>
+      <div class="atlas-more-wrap" id="recordsMoreWrap" hidden><button class="atlas-more" id="recordsMore" type="button">加载更多</button></div>
+      <p class="records-foot">仓库扩容需 100 铜币，容量由 24 件扩至 200 件；满仓后再出窑会自动移除最老的一件记录，也可在记录页用「批量选择」弃置。已有超过 24 件的旧存档会直接按 200 件展示，不截断。</p>
+      <div class="records-toast" id="recordsToast" role="status" aria-live="polite" hidden></div>
+    </div>
+  </div>
+</div>
+
+<div class="atlas-modal workshop-modal" id="workshopModal" hidden role="dialog" aria-modal="true" aria-labelledby="workshopTitle">
+  <div class="atlas-backdrop" data-workshop-close></div>
+  <div class="atlas-panel workshop-panel">
+    <header class="atlas-head">
+      <div class="workshop-heading">
+        <p class="workshop-eyebrow">WORKSHOP · 工坊</p>
+        <h2 id="workshopTitle">青瓷工坊 <span class="title-sep">·</span> 玩法与工艺</h2>
+        <p>选一条制作路线，用出窑青瓷换铜币，再按复杂程度解锁可选工艺。未勾选的工艺不会改变基础五步。</p>
+      </div>
+      <button class="atlas-close" type="button" id="workshopClose" data-workshop-close>关闭</button>
+    </header>
+    <div class="workshop-body">
+      <div class="wallet">
+        <div class="wallet-coin">
+          <span class="hud-coin"><span class="hud-coin-label">铜币</span><b id="workshopCoins">0</b></span>
+          <span class="wallet-hint">出窑结算 · 首次出窑 +20</span>
+        </div>
+        <div class="wallet-progress">
+          <div class="wallet-progress-head"><span>工艺解锁进度 · 工序 / 装饰分开计数</span><b id="workshopProgress">工序 0 / 2 · 装饰 0 / 6</b></div>
+          <div class="wallet-pips" id="workshopPips" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="atlas-bar" aria-hidden="true"><span id="workshopBarFill"></span></div>
+        </div>
+      </div>
+      <div class="atlas-section-title workshop-sec"><span class="sec-index">01</span><span class="sec-name">玩法选择</span><span class="sec-sub">经典五步与装饰工坊都从拉坯开始；窑火实验直接从施釉开始</span></div>
+      <div class="mode-grid" id="modeGrid">
+        <button class="mode-card" type="button" data-mode="classic">
+          <span class="mode-ico"><img src="assets/icons/route_jingdian.webp" alt="" width="46" height="46"></span>
+          <span class="mode-body">
+            <h3>经典五步 <span class="mode-meta">推荐 · 产铜币</span></h3>
+            <p>拉坯、刻花、施釉、烧制、成器，完整体验一只青瓷的诞生。</p>
+            <span class="mode-state">点击使用</span>
+          </span>
+        </button>
+        <button class="mode-card" type="button" data-mode="experiment">
+          <span class="mode-ico"><img src="assets/icons/route_yaohuo.webp" alt="" width="46" height="46"></span>
+          <span class="mode-body">
+            <h3>窑火实验 <span class="mode-meta">速试 · 不产铜币</span></h3>
+            <p>跳过拉坯与刻花，直接选釉调火，快速看成相与开片。</p>
+            <span class="mode-state">点击切换</span>
+          </span>
+        </button>
+        <button class="mode-card" type="button" data-mode="decor">
+          <span class="mode-ico"><img src="assets/icons/route_zhuangshi.webp" alt="" width="46" height="46"></span>
+          <span class="mode-body">
+            <h3>装饰工坊 <span class="mode-meta">进阶 · 产铜币</span></h3>
+            <p>先拉坯定器形，再用已解锁工艺装饰，施釉烧制；器形、纹样都能自己定，露胎还可在瓶身圈涂上釉、留白露胎。</p>
+            <span class="mode-state">点击切换</span>
+          </span>
+        </button>
+      </div>
+      <div class="atlas-section-title workshop-sec"><span class="sec-index">02</span><span class="sec-name">工艺谱</span><span class="sec-sub">解锁后可在各步骤启用或停用；未解锁前不扣币</span></div>
+      <div class="craft-grid" id="craftGrid"></div>
+      <details class="atlas-rule-box workshop-rules">
+        <summary>铜币与定价规则 <span>点击展开</span></summary>
+        <p class="atlas-rule"><b>铜币规则：</b>出窑质量越高，铜币越多——窑病 20；普品 35–42；佳作 55–62；珍品 80–87，首次出窑额外 +20。窑火实验不产铜币。<b>定价：</b>露胎 / 点彩 45，印花 / 贴花 / 素烧 / 多次施釉 65，泥条弦带 90，镂空 110；全部解锁共 550 铜币。工艺解锁进度按「工序 2 项」与「装饰 6 项」分开计数。按佳作最低分估算，制作 10 件以内即可全部解锁。<b>跳过：</b>第一次完整成器后解锁操作栏的「跳过」，之后每次制作都可跳过当前工序。</p>
+      </details>
+    </div>
+  </div>
+</div>
+
+<div class="atlas-modal shortcut-modal" id="shortcutModal" hidden role="dialog" aria-modal="true" aria-labelledby="shortcutTitle">
+  <div class="atlas-backdrop" data-shortcut-close></div>
+  <div class="atlas-panel shortcut-panel">
+    <header class="atlas-head">
+      <div>
+        <h2 id="shortcutTitle">键盘快捷键</h2>
+        <p>网页端可用；正在输入框、点彩自定义色号或弹层搜索框里打字时，不会抢占按键。点击制作台或页面空白后即可使用。</p>
+      </div>
+      <button class="atlas-close" type="button" id="shortcutClose" data-shortcut-close>关闭</button>
+    </header>
+    <div class="shortcut-body">
+      <div class="atlas-section-title">制作流程 <span>未解锁的步骤不会跳转；烧制进行中不能回退</span></div>
+      <ul class="shortcut-list">
+        <li class="shortcut-item"><span>直达步骤：拉坯 / 刻花 / 施釉 / 烧制 / 成器</span><span class="shortcut-keys"><kbd class="keycap">1</kbd>–<kbd class="keycap">5</kbd></span></li>
+        <li class="shortcut-item"><span>下一步 / 主操作：完成、点火、查看成品、再做一个</span><span class="shortcut-keys"><kbd class="keycap">→</kbd><span class="shortcut-sep">或</span><kbd class="keycap">N</kbd></span></li>
+        <li class="shortcut-item"><span>上一步：回到前一道工序</span><span class="shortcut-keys"><kbd class="keycap">←</kbd><span class="shortcut-sep">或</span><kbd class="keycap">B</kbd></span></li>
+        <li class="shortcut-item"><span>施釉：按住浸釉，松开即停</span><span class="shortcut-keys"><kbd class="keycap wide">空格</kbd></span></li>
+        <li class="shortcut-item"><span>成器页：保存图片</span><span class="shortcut-keys"><kbd class="keycap">S</kbd></span></li>
+      </ul>
+      <div class="atlas-section-title">面板与帮助 <span>弹层打开时，按 Esc 可随时关闭</span></div>
+      <ul class="shortcut-list">
+        <li class="shortcut-item"><span>打开 / 关闭青瓷图鉴</span><span class="shortcut-keys"><kbd class="keycap">A</kbd></span></li>
+        <li class="shortcut-item"><span>打开 / 关闭玩法与工艺</span><span class="shortcut-keys"><kbd class="keycap">W</kbd></span></li>
+        <li class="shortcut-item"><span>打开 / 关闭本说明</span><span class="shortcut-keys"><kbd class="keycap">?</kbd><span class="shortcut-sep">或</span><kbd class="keycap">F1</kbd></span></li>
+        <li class="shortcut-item"><span>关闭当前弹层</span><span class="shortcut-keys"><kbd class="keycap">Esc</kbd></span></li>
+      </ul>
+      <p class="shortcut-note"><b>提示：</b>中文输入法开启时也可使用这些快捷键。窑温滑块、点彩自定义色号和图鉴搜索框聚焦时，方向键与字符键交给输入控件；焦点在按钮上时，空格与回车触发该按钮。手机端仍以触摸操作为主，这些快捷键不会改变原有流程。</p>
+    </div>
+  </div>
+</div>
+
+<div class="confirm-modal" id="confirmModal" hidden role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+  <div class="confirm-backdrop" data-confirm-cancel></div>
+  <div class="confirm-card">
+    <p class="confirm-eyebrow" id="confirmEyebrow">确认操作</p>
+    <h2 id="confirmTitle">请确认</h2>
+    <p class="confirm-text" id="confirmText"></p>
+    <p class="confirm-extra" id="confirmExtra" hidden></p>
+    <div class="confirm-actions">
+      <button class="confirm-btn-ghost" id="confirmCancel" type="button">取消</button>
+      <button class="confirm-btn-primary" id="confirmOk" type="button">确认</button>
+    </div>
+  </div>
+</div>
+
+<!-- 静态资源清单：供发布器识别并打包 assets/icons/*.webp；运行时由 renderGuideIcon 按同一路径加载 -->
+<div class="asset-manifest" aria-hidden="true" style="position:absolute;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none">
+  <img src="assets/icons/route_jingdian.webp" alt="" width="1" height="1">
+  <img src="assets/icons/route_zhuangshi.webp" alt="" width="1" height="1">
+  <img src="assets/icons/route_yaohuo.webp" alt="" width="1" height="1">
+  <img src="assets/icons/step_lapei.webp" alt="" width="1" height="1">
+  <img src="assets/icons/step_kehua.webp" alt="" width="1" height="1">
+  <img src="assets/icons/step_shiyou.webp" alt="" width="1" height="1">
+  <img src="assets/icons/step_shaozhi.webp" alt="" width="1" height="1">
+  <img src="assets/icons/step_chengqi.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_diancai.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_duoci.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_dusu.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_kehua.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_lianbanwen.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_loukong.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_loutai.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_sumian.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_sushao.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_tiehua.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_xianwen.webp" alt="" width="1" height="1">
+  <img src="assets/icons/craft_yinhua.webp" alt="" width="1" height="1">
+  <img src="assets/icons/grade_jiazuo.webp" alt="" width="1" height="1">
+  <img src="assets/icons/grade_pupin.webp" alt="" width="1" height="1">
+  <img src="assets/icons/grade_yaobing.webp" alt="" width="1" height="1">
+  <img src="assets/icons/grade_zhenpin.webp" alt="" width="1" height="1">
+</div>
+
+<script src="assets/js/qingci-app.js"></script>
+<script src="assets/js/qingci-ui.js"></script>
+<script src="assets/js/xhs-safe-area.js"></script>
+<script src="assets/js/platform-top.js"></script>
+</body>
+</html>
