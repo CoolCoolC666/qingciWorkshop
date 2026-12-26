@@ -1,0 +1,41 @@
+name: sync-card-docs
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-card-docs.yml'
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch files
+        run: |
+          set -e
+          curl -fsSL "https://aka.doubaocdn.com/s/llgO23A4wp" -o /tmp/patch
+          echo "d479952bb73d039edcf52402954003cca0ed4d14c2065d21325f02ee6e580961  /tmp/patch" | sha256sum -c -
+          curl -fsSL "https://aka.doubaocdn.com/s/liAN2HxcK3" -o /tmp/doc30
+          echo "a5362e92d07d74dd483dae6b84e3a14ee9cccf40d9346be1ecfe5b70092e120f  /tmp/doc30" | sha256sum -c -
+          curl -fsSL "https://aka.doubaocdn.com/s/3Vvp4nl3au" -o /tmp/note142
+          echo "09bbd9a94de5e4e03e388cc6471462770591f4c20bf60692126a5b87dcd047a1  /tmp/note142" | sha256sum -c -
+          curl -fsSL "https://aka.doubaocdn.com/s/WFXjpE2hKD" -o /tmp/README.md
+          echo "beaf7d3b628da81a5b515722f18c6caef625923f456ec410f6ad8a4eb9f6fd60  /tmp/README.md" | sha256sum -c -
+          curl -fsSL "https://aka.doubaocdn.com/s/sNkixPQxo0" -o /tmp/3d-README.md
+          echo "a3581897afc74d8450800f87e1e2bb2918d023c076972c76fc3e7c83d0a8a00a  /tmp/3d-README.md" | sha256sum -c -
+          cp /tmp/patch 3d-workshop/patches/qingci-app-3d.patch
+          cp /tmp/doc30 "docs/30-成器卡接入与小红书画廊保存-20261227.md"
+          cp /tmp/note142 release-notes/v1.4.2.md
+          cp /tmp/README.md README.md
+          cp /tmp/3d-README.md 3d-workshop/README.md
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add 3d-workshop/patches/qingci-app-3d.patch docs release-notes/v1.4.2.md README.md 3d-workshop/README.md
+          git commit -m "docs: 记录成器卡接入并更新 3D 补丁与 v1.4.2 说明"
+          git push
+      - name: Remove one-off workflow
+        run: |
+          git pull --rebase
+          git rm .github/workflows/sync-card-docs.yml
+          git commit -m "chore: 移除一次性文档同步工作流 [skip ci]"
+          git push
