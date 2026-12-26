@@ -178,16 +178,7 @@
      // 瓶口内腔（先画，随后被外壁遮住下缘）
      var rTop = rad[NR];
      var topCy = floorY - height * S * sqY;
-@@ -4983,6 +5046,8 @@
-       var dx = 540 - cx * scale;
-       var dy = 606 - vaseCenterY * scale;
-       g.drawImage(canvas, 0, 0, canvas.width, canvas.height, dx, dy, W * scale, H * scale);
-+      // 3D 模式下 2D 画布只画了陶轮，瓶身在 #glCanvas3d 上；导出图同样叠回去。
-+      draw3DVaseOverlay(g, dx, dy, W * scale, H * scale);
- 
-       g.textAlign = 'center';
-       var Oe = getOutcome();
-@@ -6046,6 +6111,56 @@
+@@ -6454,6 +6517,56 @@
      stageEl.classList.remove('is-dragging');
    });
  
@@ -244,7 +235,7 @@
    /* ---------- 初始化 ---------- */
    try {
      var hs = history.state;
-@@ -6067,5 +6182,6 @@
+@@ -6475,5 +6588,6 @@
    loadWorkshop();
    resetAll();
    requestAnimationFrame(frame);
