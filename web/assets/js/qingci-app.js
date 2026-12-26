@@ -5384,7 +5384,46 @@
     }
   }
 
-  function qccSaveToXHS(oc, colorName) {
+  var qccToastTimer = 0;
+  function qccShowToast(msg) {
+    try {
+      var el = document.getElementById('qccExportToast');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'qccExportToast';
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        var s = el.style;
+        s.position = 'fixed';
+        s.left = '50%';
+        s.bottom = 'calc(env(safe-area-inset-bottom, 0px) + 96px)';
+        s.transform = 'translateX(-50%)';
+        s.maxWidth = '84vw';
+        s.zIndex = '9999';
+        s.padding = '10px 18px';
+        s.borderRadius = '999px';
+        s.background = 'rgba(14,24,21,.94)';
+        s.color = '#eef5ee';
+        s.font = '500 13px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif';
+        s.textAlign = 'center';
+        s.whiteSpace = 'nowrap';
+        s.overflow = 'hidden';
+        s.textOverflow = 'ellipsis';
+        s.border = '1px solid rgba(169,201,187,.45)';
+        s.boxShadow = '0 8px 24px rgba(0,0,0,.32)';
+        s.pointerEvents = 'none';
+        s.opacity = '0';
+        s.transition = 'opacity .18s ease';
+        document.body.appendChild(el);
+      }
+      el.textContent = msg;
+      el.style.opacity = '1';
+      if (qccToastTimer) clearTimeout(qccToastTimer);
+      qccToastTimer = setTimeout(function() { el.style.opacity = '0'; }, 2400);
+    } catch (err) {}
+  }
+
+  function qccSaveToXHS(oc, colorName, onDone) {
     var mini = window.xhs && window.xhs.miniTool;
     if (!mini || typeof mini.saveImageToPhotosAlbum !== 'function') return false;
     var dataUrl;
@@ -5408,7 +5447,11 @@
     }).catch(function() {
       // writeTempFile 失败或临时文件不可用时，直接以 data URL 再存一次
       return savePath(dataUrl);
-    }).catch(function() {});
+    }).then(function() {
+      if (typeof onDone === 'function') onDone(true);
+    }, function() {
+      if (typeof onDone === 'function') onDone(false);
+    });
     return true;
   }
 
@@ -5416,13 +5459,16 @@
     if (!ctx) return;
     try {
       var packed = qccRenderCard();
-      if (!packed) return;
+      if (!packed) { qccShowToast('保存失败，请重试'); return; }
       var oc = packed.canvas;
       var R = packed.outcome || {};
-      if (qccSaveToXHS(oc, R.colorName)) return;
+      if (qccSaveToXHS(oc, R.colorName, function(ok) {
+        qccShowToast(ok ? '成器卡已存入相册' : '保存失败，请重试');
+      })) return;
       qccDownload(oc, R.colorName);
+      qccShowToast('成器卡已开始下载');
     } catch (err) {
-      // 导出失败时保持静默，不影响主流程
+      qccShowToast('保存失败，请重试');
     }
   }
 
