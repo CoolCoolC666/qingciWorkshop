@@ -1,3 +1,4 @@
+# sync card docs v2
 name: sync-card-docs
 on:
   push:
