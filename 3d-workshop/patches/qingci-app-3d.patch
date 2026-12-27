@@ -58,15 +58,15 @@
      if (!ctx) return '';
      try {
 @@ -1195,7 +1207,10 @@
-       tg.fillRect(0, 0, 180, 230);
-       var sc = Math.max(180 / W, 230 / H);
+       tg.fillRect(0, 0, 300, 384);
+       var sc = Math.max(300 / W, 384 / H);
        var dw = W * sc, dh = H * sc;
--      tg.drawImage(canvas, (180 - dw) / 2, (230 - dh) / 2, dw, dh);
-+      var tx = (180 - dw) / 2, ty = (230 - dh) / 2;
+-      tg.drawImage(canvas, (300 - dw) / 2, (384 - dh) / 2, dw, dh);
++      var tx = (300 - dw) / 2, ty = (384 - dh) / 2;
 +      tg.drawImage(canvas, tx, ty, dw, dh);
 +      // 3D 模式下瓶身画在叠加的 WebGL 画布上，缩略图需要再叠一层，否则只剩轮盘。
 +      draw3DVaseOverlay(tg, tx, ty, dw, dh);
-       return tc.toDataURL('image/jpeg', 0.76);
+       return tc.toDataURL('image/jpeg', 0.78);
      } catch (err) {
        return '';
 @@ -1528,6 +1543,7 @@
@@ -89,7 +89,7 @@
            btn.disabled = true;
            btn.title = '多次施釉自动带出前置素烧';
          }
-@@ -2646,7 +2665,16 @@
+@@ -2648,7 +2667,16 @@
    function syncPrimary() {
      var s = state.stage;
      var floor = startStageForMode();
@@ -107,7 +107,7 @@
      btnSave.hidden = s !== 4;
      var canSkip = !!(state.skipUnlocked && s < 4 && !(s === 3 && state.fire.done));
      btnSkip.hidden = !canSkip;
-@@ -2657,7 +2685,11 @@
+@@ -2659,7 +2687,11 @@
      if (s === 0) {
        label = '完成拉坯';
        hint = '在瓶身上左右拖：推宽或收窄；上下拖：拉高或压低。'
@@ -120,7 +120,7 @@
      } else if (s === 1) {
        label = '完成刻花';
        if (state.carveTool === 'free') hint = '按住瓶身拖动，直接刻划线条。';
-@@ -2812,11 +2844,16 @@
+@@ -2814,11 +2846,16 @@
      syncDusuUI();
      var interactive = (s === 0 || s === 1 || s === 4);
      stageEl.dataset.interactive = interactive ? 'true' : 'false';
@@ -138,7 +138,7 @@
      } else if (s === 0 && craftOn('dusu')) {
        stageTip.hidden = false; stageTip.textContent = '按住泥条上下拖动可调位置 · 也可用上方滑杆';
      } else if (s === 1 && state.carveTool === 'free') {
-@@ -3395,6 +3432,7 @@
+@@ -3397,6 +3434,7 @@
          : [{ type: 'band', t: state.dusuBands[0] }, { type: 'band', t: state.dusuBands[1] }];
        syncDusuUI();
        syncPrimary();
@@ -146,7 +146,7 @@
        draw(performance.now());
        lastHud = 0;
      });
-@@ -4185,6 +4223,31 @@
+@@ -4187,6 +4225,31 @@
      // 陶轮
      drawWheel(rot);
  
@@ -178,7 +178,7 @@
      // 瓶口内腔（先画，随后被外壁遮住下缘）
      var rTop = rad[NR];
      var topCy = floorY - height * S * sqY;
-@@ -6454,6 +6517,56 @@
+@@ -6697,6 +6760,56 @@
      stageEl.classList.remove('is-dragging');
    });
  
@@ -235,7 +235,7 @@
    /* ---------- 初始化 ---------- */
    try {
      var hs = history.state;
-@@ -6475,5 +6588,6 @@
+@@ -6718,5 +6831,6 @@
    loadWorkshop();
    resetAll();
    requestAnimationFrame(frame);

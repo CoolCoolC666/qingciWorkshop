@@ -12,7 +12,7 @@
 
 ## 运行
 
-离线包已把 `index.html` 需要的 `assets/js`、`assets/bg`、`assets/icons` 一并打进 Release 附件 `QingciWorkshop-3D-Remake-v1.0.0-offline.zip`，解压后根目录直接双击 `index.html` 即可游玩，无需联网或本地服务器。
+离线包已把 `index.html` 需要的 `assets/js`、`assets/bg`、`assets/icons` 一并打进 Release 附件 `QingciWorkshop-3D-Remake-v1.0.2-offline.zip`（451,407 B，SHA-256 `bda5b1ecdf0765ffd75c2882fdee26bcbce871f3b3b8e0cf6133ccc18d5a4e87`），解压后根目录直接双击 `index.html` 即可游玩，无需联网或本地服务器。
 
 ## 构建
 
@@ -22,7 +22,7 @@ npm run build        # 生成 assets/js/qingci-3d.js（es2020，桌面/离线/�
 npm run build:xhs    # 生成 ES2017 兼容包（小红书小工具 Chrome61 基线）
 ```
 
-`qingci-app.js` 由仓库 `web/assets/js/qingci-app.js` 打上 `patches/qingci-app-3d.patch` 得到（包含末尾派发 `qingci3d-bridge-ready` 事件、3D 导出叠加、成器卡与相册保存、6 项修复与 3D 存档键隔离），再由 `tools/make_offline.py` 做生产转换：`coins: 999` → `coins: 0`、移除 `qcTestBar`、标题眉题改为「3D重制版」。渲染桥监听 `qingci3d-bridge-ready` 或直接启动。
+`qingci-app.js` 由仓库 `web/assets/js/qingci-app.js` 打上 `patches/qingci-app-3d.patch` 得到（包含末尾派发 `qingci3d-bridge-ready` 事件、3D 导出叠加、成器卡与相册保存、制作记录历史成器卡保存、6 项修复与 3D 存档键隔离），再由 `tools/make_offline.py` 做生产转换：`coins: 999` → `coins: 0`、移除 `qcTestBar`、标题眉题改为「3D重制版」。渲染桥监听 `qingci3d-bridge-ready` 或直接启动。
 
 ## 3D 渲染要点
 
@@ -30,7 +30,7 @@ npm run build:xhs    # 生成 ES2017 兼容包（小红书小工具 Chrome61 基
 - 施釉：瓶身按 `aGlaze` 顶点属性区分素胎与釉面，未施釉区域保持哑光。
 - 装饰：刻划/点彩/贴花/泥条弦带/兽面耳挂环/镂空随器形和旋转贴面。
 - 移动端：DPR ≤ 1.5、绘制缓冲约 ≤ 200 万像素；页面隐藏暂停 rAF；WebGL 上下文丢失 / 创建失败 / 渲染异常时自动退回 2D 瓶身渲染。
-- 成器卡：1080×1440 竖版成器卡，使用 `#glCanvas3d` 透明瓶身合成；署名「青瓷制作工坊 · 3D 重制版」，眉题 `QINGCI WORKSHOP · 3D`。
+- 成器卡：1080×1440 竖版成器卡，使用 `#glCanvas3d` 透明瓶身合成；署名「青瓷制作工坊 · 3D 重制版」，眉题 `QINGCI WORKSHOP · 3D`。制作记录每条历史记录也提供「保存图片」，用记录缩略图作为相纸卡片并复用同一套保存与提示接口；旧记录缺 `bellyCm` 时显示「腹径 未记录」。
 
 ## 与 2D 原版的关系
 

@@ -1779,6 +1779,16 @@ body.is-records-open{overflow:hidden}
 .records-sel-btn.is-danger:hover{background:rgba(180,82,52,.36); border-color:rgba(243,172,132,.8);}
 .records-sel-btn.is-primary{border-color:transparent; background:linear-gradient(180deg,#c6e0d2,#a9c9bb); color:var(--celadon-ink); font-weight:600;}
 .record-card{position:relative;}
+.record-actions{display:flex; justify-content:flex-end; margin-top:8px;}
+.records-list.is-selecting .record-actions{display:none;}
+.record-save-btn{appearance:none; min-height:36px; padding:6px 14px; border:1px solid rgba(183,218,200,.38); border-radius:999px; background:rgba(169,201,187,.1); color:#d9ece2; font-family:inherit; font-size:12.5px; letter-spacing:.04em; cursor:pointer; transition:border-color .18s, background .18s, color .18s, opacity .18s;}
+.record-save-btn:hover{border-color:rgba(213,236,223,.78); background:rgba(169,201,187,.2); color:#f2fbf6;}
+.record-save-btn:active{transform:translateY(1px);}
+.record-save-btn:disabled{opacity:.65; cursor:default; transform:none;}
+.record-save-btn:focus-visible{outline:2px solid var(--celadon); outline-offset:2px;}
+@media (max-width:900px){
+  .record-save-btn{min-height:44px; padding:8px 16px; font-size:13px;}
+}
 .record-check{display:none; position:absolute; left:9px; top:9px; z-index:2; width:30px; height:30px; padding:0; border:1.5px solid rgba(236,242,236,.72); border-radius:50%; background:rgba(7,14,12,.7); color:#0e1614; font-family:inherit; font-size:17px; font-weight:700; line-height:1; align-items:center; justify-content:center; cursor:pointer; box-shadow:0 2px 8px rgba(0,0,0,.35);}
 .records-list.is-selecting .record-check{display:inline-flex;}
 .records-list.is-selecting .record-card{cursor:pointer; -webkit-tap-highlight-color:rgba(169,201,187,.16);}
@@ -2491,7 +2501,7 @@ html[data-platform-top]:not(.has-window-info) .workshop-modal .workshop-panel{
       <section class="records-hero">
         <div class="records-hero-copy">
           <h3>每一只出窑的瓶子都留在这里</h3>
-          <p>含珍品、佳作、普品与窑病件；按釉色、器形、工艺、品级、路线或时间筛选，记录保存在本机浏览器。</p>
+          <p>含珍品、佳作、普品与窑病件；按釉色、器形、工艺、品级、路线或时间筛选。每条记录都能点「保存图片」带走成器卡，记录保存在本机浏览器。</p>
         </div>
         <div class="records-cap-block">
           <div class="records-cap-line"><span class="records-cap-label"><span class="kiln-store-icon kiln-store-mini" aria-hidden="true"></span>收录容量</span><b id="recordsCapText">0 / 24</b></div>
