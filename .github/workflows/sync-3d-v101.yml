@@ -1,0 +1,28 @@
+name: sync 3d v1.0.1 release
+
+on:
+  push:
+    paths:
+      - '.github/workflows/sync-3d-v101.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify offline zip
+        run: |
+          curl -fL --retry 3 -o /tmp/QingciWorkshop-3D-Remake-v1.0.1-offline.zip "https://aka.doubaocdn.com/s/aAsP2ICIe5"
+          echo "ee2c89508bee9197d58ace3d9aa96368ec2f35bd798f2eeebf32caec58b5c899  /tmp/QingciWorkshop-3D-Remake-v1.0.1-offline.zip" | sha256sum -c -
+      - name: Create release and upload asset
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh release view 3d-v1.0.1 >/dev/null 2>&1; then
+            gh release upload 3d-v1.0.1 /tmp/QingciWorkshop-3D-Remake-v1.0.1-offline.zip --clobber
+          else
+            gh release create 3d-v1.0.1 /tmp/QingciWorkshop-3D-Remake-v1.0.1-offline.zip --title "青瓷制作工坊 3D重制版 v1.0.1" --notes-file release-notes/3d-remake-v1.0.1.md
+          fi

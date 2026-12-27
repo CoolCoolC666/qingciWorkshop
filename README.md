@@ -1,11 +1,11 @@
-# 青瓷制作工坊 · 3D重制版
+# 青瓷制作工坊·3D重制版
 
 用 Three.js 在网页里重制的青瓷制作工坊：拉坯、刻花、点彩、贴花、泥条弦带、镂空、素烧、多次施釉、装饰工坊与窑火实验都可以玩。
 
 > **项目完整记录（图文版）**：[从「一起玩泥巴」到 qingciWorkshop：一只青瓷瓶的五天开源重制记](https://pcnggp61tm54.feishu.cn/docx/K69ZdFVe3oP96Gx82i8cn5scnYd)
 
 - 在线体验（3D 重制版，飞书/豆包）：<https://pcnggp61tm54.doubao.link/app/app_17mr8zs9nj2>
-- 离线可玩包（v1.0.0）：[Releases · 3d-v1.0.0](https://github.com/CoolCoolC666/qingciWorkshop/releases/tag/3d-v1.0.0)
+- 离线可玩包（v1.0.1）：[Releases · 3d-v1.0.1](https://github.com/CoolCoolC666/qingciWorkshop/releases/tag/3d-v1.0.1)
 - 数字人文技术小组素材包：[Releases · dh-materials-v1.0.0](https://github.com/CoolCoolC666/qingciWorkshop/releases/tag/dh-materials-v1.0.0)
 
 ## 仓库结构
@@ -20,7 +20,7 @@
 
 ## 快速开始
 
-只想玩：从 [3d-v1.0.0](https://github.com/CoolCoolC666/qingciWorkshop/releases/tag/3d-v1.0.0) 下载 `QingciWorkshop-3D-Remake-v1.0.0-offline.zip`，解压后双击根目录 `index.html`，无需联网或本地服务器。
+只想玩：从 [3d-v1.0.1](https://github.com/CoolCoolC666/qingciWorkshop/releases/tag/3d-v1.0.1) 下载 `QingciWorkshop-3D-Remake-v1.0.1-offline.zip`，解压后双击根目录 `index.html`，无需联网或本地服务器。
 
 从源码构建：
 
@@ -39,7 +39,7 @@ npm run build:xhs    # 生成 ES2017 兼容包（小红书小工具 Chrome61 基
 - 素胎与釉光分离：暖灰褐程序化粗陶颗粒；逐顶点 `aGlaze` 权重让素胎保持哑光，只有实际施釉区域出现釉光。
 - 装饰贴合瓶面：刻花、点彩、贴花、泥条弦带、兽面耳挂环、镂空随器形和旋转贴合，不凸起、不脱模。
 - 移动端加固：DPR ≤ 1.5、绘制缓冲约 ≤ 200 万像素；页面隐藏暂停渲染；WebGL 上下文丢失或初始化失败自动退回 2D 瓶身。
-- 成器卡（v1.4.2 / 3D 下一版）：2D 与 3D 成器页统一导出 1080×1440 竖版成器卡，含宣纸底、细线框、宋体标题、朱红「珍品」印章、当前瓶身与四栏动态规格；小红书容器调用 `saveImageToPhotosAlbum` 写入相册，浏览器与离线版下载 PNG。
+- 成器卡（2D v1.4.2 / 3D v1.0.1）：2D 与 3D 成器页统一导出 1080×1440 竖版成器卡，含宣纸底、细线框、宋体标题、朱红「珍品」印章、当前瓶身与四栏动态规格；小红书容器调用 `saveImageToPhotosAlbum` 写入相册，浏览器与离线版下载 PNG。
 
 ## 使用边界
 
@@ -51,3 +51,4 @@ npm run build:xhs    # 生成 ES2017 兼容包（小红书小工具 Chrome61 基
 ## 更新记录
 
 - 2026-12-27：成器卡接入 2D 与 3D 源码，小红书保存改走相册 API；见 [`docs/30-成器卡接入与小红书画廊保存-20261227.md`](docs/30-成器卡接入与小红书画廊保存-20261227.md) 与 [`release-notes/v1.4.2.md`](release-notes/v1.4.2.md)。
+- 2026-12-27：3D 版更名为「青瓷制作工坊·3D重制版」，v1.0.1 接入成器卡与保存提示条并重新提交小红书审核；见 [`release-notes/3d-remake-v1.0.1.md`](release-notes/3d-remake-v1.0.1.md) 与 [`docs/31-3D改名与v1.0.1发布记录-20261227.md`](docs/31-3D改名与v1.0.1发布记录-20261227.md)。
