@@ -50,6 +50,6 @@ npm run build:xhs    # 生成 ES2017 兼容包（小红书小工具 Chrome61 基
 
 ## 更新记录
 
-- 2026-12-27：2D v1.4.3 / 3D v1.0.2 为制作记录增加历史成器卡保存，与成器页共用保存链路；记录缩略图升至 300×384 并兼容旧记录。见 [`docs/32-制作记录成器卡保存-20261227.md`](docs/32-制作记录成器卡保存-20261227.md)、[`release-notes/v1.4.3.md`](release-notes/v1.4.3.md) 与 [`release-notes/3d-remake-v1.0.2.md`](release-notes/3d-remake-v1.0.2.md)。
+- 2026-12-27：2D v1.4.3 / 3D v1.0.2 为制作记录增加历史成器卡保存，与成器页共用保存链路；记录缩略图升至 300×384 并兼容旧记录。两版小红书新版本已完成预览确认并提交审核（审核中）。见 [`docs/32-制作记录成器卡保存-20261227.md`](docs/32-制作记录成器卡保存-20261227.md)、[`release-notes/v1.4.3.md`](release-notes/v1.4.3.md) 与 [`release-notes/3d-remake-v1.0.2.md`](release-notes/3d-remake-v1.0.2.md)。
 - 2026-12-27：成器卡接入 2D 与 3D 源码，小红书保存改走相册 API；见 [`docs/30-成器卡接入与小红书画廊保存-20261227.md`](docs/30-成器卡接入与小红书画廊保存-20261227.md) 与 [`release-notes/v1.4.2.md`](release-notes/v1.4.2.md)。
 - 2026-12-27：3D 版更名为「青瓷制作工坊·3D重制版」，v1.0.1 接入成器卡与保存提示条并重新提交小红书审核；见 [`release-notes/3d-remake-v1.0.1.md`](release-notes/3d-remake-v1.0.1.md) 与 [`docs/31-3D改名与v1.0.1发布记录-20261227.md`](docs/31-3D改名与v1.0.1发布记录-20261227.md)。

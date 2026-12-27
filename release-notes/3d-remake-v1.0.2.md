@@ -12,6 +12,10 @@
 
 附件 `QingciWorkshop-3D-Remake-v1.0.2-offline.zip`（451,407 B，SHA-256 `bda5b1ecdf0765ffd75c2882fdee26bcbce871f3b3b8e0cf6133ccc18d5a4e87`）为完整离线可玩包，解压后双击根目录 `index.html` 即可运行。正式版新档铜币为 0。
 
+## 小红书送审
+
+v1.0.2 已完成手机预览确认并提交审核（2026-12-27 22:58，`auditStatus=1` 审核中；线上仍为 v1.0.1）。
+
 ## 验证
 
 - 3D 真实流程实测：记录卡浏览器下载 1,078,946 B、小红书相册 mock 成功并提示「成器卡已存入相册」，无控制台错误；3D 导出回归与 `audit_artifact.py`（33 files, 0 warnings）通过；详见 `docs/32-制作记录成器卡保存-20261227.md`。
